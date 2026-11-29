@@ -13,24 +13,61 @@ _RE_LEADING_ARTICLE_HEADER = re.compile(
     r"^\s*제\s*\d+\s*조(?:\s*의\s*\d+)?(?:\s*\([^)]*\))?\s*"
 )
 _RE_INTERNAL_REF = re.compile(
-    r"제(\d+)조(?:의(\d+))?(?:제(\d+)항)?(?:제(\d+)호(?:의(\d+))?)?"
+    r"제(\d+)조(?:의\s*(\d+))?(?:제(\d+)항)?(?:제(\d+)호(?:의\s*(\d+))?)?"
 )
 _RE_JUNYONG_REF = re.compile(
-    r"(제(\d+)조(?:의(\d+))?(?:제(\d+)항)?(?:제(\d+)호(?:의(\d+))?)?)\s*(?:을|를)\s*(?:각각\s*)?준용(?:한다|하는)"
+    r"(제(\d+)조(?:의\s*(\d+))?(?:제(\d+)항)?(?:제(\d+)호(?:의\s*(\d+))?)?)\s*(?:을|를)\s*(?:각각\s*)?준용(?:한다|하는)"
 )
 _RE_EXTERNAL_PREFIX = re.compile(
     r"(?:"
     r"「[^」]+」"
     r"|『[^』]+』"
     r"|같은\s*법(?:\s*시행령|\s*시행규칙)?"
-    r"|(?!이\s*법)[가-힣]{2,}(?:법|령|규칙|규정|조례)(?:\s*시행령|\s*시행규칙)?"
+    r"|(?!이\s*법)(?!관계\s*법)(?!다른\s*법)[가-힣]{2,}(?:법|령|규칙|규정|조례)(?:\s*시행령|\s*시행규칙)?"
+    r"|부칙"
+    r"|협정"
     r")\s*$"
 )
+_RE_EXTERNAL_MARKER = re.compile(
+    r"(?:"
+    r"「[^」]+」"
+    r"|『[^』]+』"
+    r"|같은\s*법(?:\s*시행령|\s*시행규칙)?"
+    r"|(?!이\s*법)(?!관계\s*법)(?!다른\s*법)[가-힣]{2,}(?:법|령|규칙|규정|조례)(?:\s*시행령|\s*시행규칙)?"
+    r"|부칙"
+    r"|협정"
+    r")"
+)
+_RE_THIS_LAW_MARKER = re.compile(r"(?:이\s*법|본법|이\s*조)")
+_RE_QUOTED_LAW_TITLE = re.compile(r"「[^」]+」|『[^』]+』")
+_RE_HISTORICAL_PREFIX = re.compile(r"(?:종전|구)\s*$")
 _RE_SUNSET_DATE = re.compile(
     r"(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*까지"
 )
+_RE_SUNSET_RANGE_START = re.compile(
+    r"\d{4}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일\s*부터\s*$"
+)
 _RE_JUNYONG_SUBSTITUTION = re.compile(
     r'["“\'「]([^"”\'」]+)["”\'」]\s*(?:은|는)\s*["“\'「]([^"”\'」]+)["”\'」]\s*(?:으로|로)\s*(?=(?:,|하고|보며|본다))'
+)
+_RE_JUNYONG_LHS_CLAUSE = re.compile(
+    r'((?:["“][^"”]+["”]\s*(?:,|및|또는)?\s*)+)(?:은|는)\s*(?:각각\s*)?["“]'
+)
+_RE_EXTERNAL_JUNYONG = re.compile(
+    r"(?:「[^」]+」|『[^』]+』|같은\s*법|(?!이\s*법)[가-힣]{2,}(?:법|령|규칙|규정|조례))[^.\n]*준용"
+)
+_RE_LINE_SUBITEM = re.compile(r"(?m)^\s*(?:\d+(?:의\d+)?|[가-힣])\)")
+_RE_INLINE_SUBITEM_BOUND = re.compile(
+    r"(?:(?<=[가-힣]목)\s*\d+(?:의\d+)?\)"
+    r"|(?<=같은\s목)\s*(?:\d+(?:의\d+)?|[가-힣])\)"
+    r"|(?<=[\[\ㆍ])(?:\d+(?:의\d+)?|[가-힣])\)"
+    r"|(?<=\))(?:\d+(?:의\d+)?|[가-힣])\))"
+)
+_RE_UNMATCHED_SUBITEM_BEFORE = re.compile(
+    r"(?:^|[\s,ㆍ])(?:\d{1,3}(?:의\d+)?|[가-힣])$"
+)
+_RE_UNMATCHED_SUBITEM_AFTER = re.compile(
+    r"^\s*(?:부터|까지|및|또는|와|과|간|외|에\s*(?:따른|해당|규정)|의\s)"
 )
 
 _PAREN_OPEN_TO_CLOSE: dict[str, str] = {"(": ")", "[": "]", "「": "」"}
@@ -123,6 +160,41 @@ def _format_citation_parts(match: re.Match[str]) -> tuple[str, str | None, str |
     return art_key, para_no, sub_no, full_ref
 
 
+def _is_pure_chain_gap(gap: str, from_external: bool = False) -> bool:
+    """Return True if `gap` only contains citation-list connectors between sibling citations."""
+    g = re.sub(r"\([^)]{1,250}(?:제외한다|한정한다|포함한다|해당한다|이하[^)]*한다)\)", "", gap)
+    if from_external:
+        # Exiting an inline parenthetical (e.g. `「관세법」 제270조(제271조제2항...포함한다), 제270조의2`)
+        g = re.sub(r"^[^(]{0,120}(?:포함한다|제외한다|한정한다|해당한다|말한다)\)", "", g)
+        # Parallel external citations sharing a preposition (e.g. `제8조에 따른 종합계획 및 제9조`)
+        g = re.sub(r"에\s*따른\s*[가-힣]{2,12}\s*(?=(?:및|또는|와|과|,))", "", g)
+    g = re.sub(r"제\d+(?:편|장|절|관|항|호)(?:의\s*\d+)?", "", g)
+    g = re.sub(r"(?:[가-힣]목|\d+의\d+|\d+\))", "", g)
+    return bool(
+        re.fullmatch(
+            r"[\s,ㆍ및또는와과이나부터까지에서각같은조항호목의규정전단후단본문단서()\[\]“”\"'중]*",
+            g,
+        )
+    )
+
+
+def _external_ignored_spans(text: str) -> list[tuple[int, int]]:
+    """Return spans inside `「...」`/`『...』` titles or LHS of external `준용` substitutions."""
+    spans: list[tuple[int, int]] = [
+        (m.start(), m.end()) for m in _RE_QUOTED_LAW_TITLE.finditer(text)
+    ]
+    if _RE_EXTERNAL_JUNYONG.search(text):
+        for m in _RE_JUNYONG_SUBSTITUTION.finditer(text):
+            spans.append((m.start(1), m.end(1)))
+        for m in _RE_JUNYONG_LHS_CLAUSE.finditer(text):
+            spans.append((m.start(1), m.end(1)))
+    return spans
+
+
+def _inside_any_span(start: int, end: int, spans: list[tuple[int, int]]) -> bool:
+    return any(s <= start and end <= e for s, e in spans)
+
+
 def _is_external_citation(text: str, start: int) -> bool:
     prefix = text[:start]
     if re.search(r"이\s*법\s*$", prefix):
@@ -142,9 +214,43 @@ def _iter_internal_citations(
     text: str, start_offset: int = 0
 ) -> list[_Citation]:
     citations: list[_Citation] = []
+    ignored_spans = _external_ignored_spans(text)
+    prev_end = start_offset
+    in_external_scope = False
+
     for m in _RE_INTERNAL_REF.finditer(text, start_offset):
-        if _is_external_citation(text, m.start()):
+        if _inside_any_span(m.start(), m.end(), ignored_spans):
             continue
+
+        gap = text[prev_end : m.start()]
+        prev_end = m.end()
+
+        if _RE_HISTORICAL_PREFIX.search(gap):
+            in_external_scope = False
+            continue
+
+        gap_clean = re.sub(
+            r"\([^)]{1,250}(?:말한다|제외한다|포함한다|한정한다|해당한다)\)", "", gap
+        )
+        ext_matches = list(_RE_EXTERNAL_MARKER.finditer(gap_clean))
+        this_matches = list(_RE_THIS_LAW_MARKER.finditer(gap_clean))
+        last_ext = ext_matches[-1].end() if ext_matches else -1
+        last_this = this_matches[-1].end() if this_matches else -1
+
+        if last_this > last_ext:
+            in_external_scope = False
+        elif last_ext >= 0:
+            tail = gap_clean[last_ext:]
+            in_external_scope = _is_pure_chain_gap(tail, from_external=True) or bool(
+                re.fullmatch(r"[\s제\d편장절관의()“”\"'중,ㆍ및또는]*", tail)
+            )
+        elif in_external_scope:
+            if not _is_pure_chain_gap(gap_clean, from_external=True):
+                in_external_scope = False
+
+        if in_external_scope or _is_external_citation(text, m.start()):
+            continue
+
         art_key, para_no, sub_no, full_ref = _format_citation_parts(m)
         citations.append(
             _Citation(
@@ -160,10 +266,14 @@ def _iter_internal_citations(
 
 
 def _junyong_ref_spans(text: str, start_offset: int = 0) -> set[tuple[int, int]]:
+    internal_spans = {
+        (c.start, c.end) for c in _iter_internal_citations(text, start_offset)
+    }
     spans: set[tuple[int, int]] = set()
     for m in _RE_JUNYONG_REF.finditer(text, start_offset):
-        if not _is_external_citation(text, m.start(1)):
-            spans.add((m.start(1), m.end(1)))
+        span = (m.start(1), m.end(1))
+        if span in internal_spans:
+            spans.add(span)
     return spans
 
 
@@ -200,13 +310,38 @@ def extract_junyong_substitutions(text: str) -> list[tuple[str, str]]:
     return [(m.group(1), m.group(2)) for m in _RE_JUNYONG_SUBSTITUTION.finditer(text)]
 
 
+def _strip_korean_subitem_markers(text: str) -> str:
+    """Remove unambiguous Korean statutory sub-item markers (`1)`, `가)`, `가목1)`) before checking."""
+    cleaned = _RE_LINE_SUBITEM.sub("", text)
+    prev = None
+    while prev != cleaned:
+        prev = cleaned
+        cleaned = _RE_INLINE_SUBITEM_BOUND.sub("", cleaned)
+    return cleaned
+
+
+def _is_unmatched_korean_subitem_paren(cleaned: str, idx: int) -> bool:
+    """Return True if an unmatched `)` at `idx` is a Korean sub-item citation (`1)부터`, `가) 및`)."""
+    before = cleaned[:idx]
+    if re.search(r"(?:별표|서식)\s*\d+(?:의\d+)?$", before):
+        return False
+    if not _RE_UNMATCHED_SUBITEM_BEFORE.search(before):
+        return False
+    after = cleaned[idx + 1 :]
+    return bool(_RE_UNMATCHED_SUBITEM_AFTER.match(after))
+
+
 def find_unbalanced_paren_reason(text: str) -> str | None:
     """Return a short reason string if `text` has unclosed or mismatched delimiters, else None."""
+    cleaned = _strip_korean_subitem_markers(text)
     stack: list[str] = []
-    for ch in text:
+    for idx, ch in enumerate(cleaned):
         if ch in _PAREN_OPEN_TO_CLOSE:
             stack.append(ch)
         elif ch in _PAREN_CLOSE:
+            if ch == ")" and (not stack or stack[-1] != "("):
+                if _is_unmatched_korean_subitem_paren(cleaned, idx):
+                    continue
             if not stack:
                 return f"unexpected closing delimiter '{ch}'"
             top = stack.pop()
@@ -219,18 +354,25 @@ def find_unbalanced_paren_reason(text: str) -> str | None:
 
 
 def extract_sunset_dates(statute: Statute) -> dict[str, datetime.date]:
-    """Extract earliest sunset deadline (`YYYY년 MM월 DD일까지`) per active article."""
+    """Extract latest sunset deadline (`YYYY년 MM월 DD일까지`) per active article."""
     deadlines: dict[str, datetime.date] = {}
     for art in statute.articles:
         if art.is_repealed:
             continue
-        for m in _RE_SUNSET_DATE.finditer(art.full_text()):
+        full = art.full_text()
+        for m in _RE_SUNSET_DATE.finditer(full):
+            before = full[max(0, m.start() - 32) : m.start()]
+            after = full[m.end() : min(len(full), m.end() + 5)]
+            if _RE_SUNSET_RANGE_START.search(before):
+                continue
+            if after.startswith("는") or after.startswith("의 기간"):
+                continue
             try:
                 dt = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
             except ValueError:
                 continue
             prev = deadlines.get(art.key)
-            if prev is None or dt < prev:
+            if prev is None or dt > prev:
                 deadlines[art.key] = dt
     return deadlines
 
@@ -402,8 +544,9 @@ def check_broken_junyong(statute: Statute) -> list[Finding]:
             continue
         for loc, text in art.all_texts():
             offset = _scan_offset_for_article_text(loc, art.key, text)
+            junyong_spans = _junyong_ref_spans(text, offset)
             for m in _RE_JUNYONG_REF.finditer(text, offset):
-                if _is_external_citation(text, m.start(1)):
+                if (m.start(1), m.end(1)) not in junyong_spans:
                     continue
                 # Group 1 is the citation inside the junyong match; re-parse groups 2..6 via submatch
                 cit_match = _RE_INTERNAL_REF.match(m.group(1))

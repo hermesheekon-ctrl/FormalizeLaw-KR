@@ -10,3 +10,7 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# External corpus cache
+.cache/
+
