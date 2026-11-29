@@ -1,0 +1,10 @@
+name = "formalizelaw-kr"
+version = "0.1.0"
+defaultTargets = ["formalizelaw-kr-eval"]
+
+[[lean_lib]]
+name = "FormalizeLawKR"
+
+[[lean_exe]]
+name = "formalizelaw-kr-eval"
+root = "Main"

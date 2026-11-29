@@ -1,0 +1,12 @@
+# Lean 4 / Lake
+.lake/
+**/build/
+
+# Python
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+
+# OS
+.DS_Store
