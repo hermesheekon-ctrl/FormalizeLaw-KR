@@ -128,6 +128,29 @@ Python ↔ Lean 4 Differential Testing (`python/formalizelaw_kr/diff_test/`)
 
 ---
 
+## 발견된 법령 문제점 상세 보고서 (Statutory Findings)
+
+각 개별 결함·모순·절벽(cliff)에 대한 원문 인용(`.cache/south-korea-law` 커밋 `a4b84a6f3a94939b27bc20080a3deeabceb3c9f7`) 및 Lean 4 검증 정리 링크입니다.
+
+### A. 현행 세법 정적 결함 (`DEAD_REFERENCE` · `EXPIRED_SUNSET_REF`)
+| 번호 | 대상 법령·조문 | 결함 요약 | Lean 4 증명 | 상세 보고서 |
+| :---: | --- | --- | --- | --- |
+| 01 | 소득세법 제14조제3항제8호다목 | 부재 조항 `제21조제1항제27호` 불능참조 (가상자산 유예 충돌) | `IncomeTaxAct.cert_0` | [`01-income-tax-art14-dead-ref-art21-27.md`](docs/findings/01-income-tax-art14-dead-ref-art21-27.md) |
+| 02 | 조세특례제한법 제72조제2항 | 삭제된 조문 `제63조의3` 인용 | `STCL.cert_0` | [`02-stcl-art72-repealed-art63-3.md`](docs/findings/02-stcl-art72-repealed-art63-3.md) |
+| 03 | 지방세특례제한법 제171조제1항·제2항 | 삭제된 호 `제103조제2항제3호` 중복 인용 (2건) | `LocalSTCL.cert_0`, `cert_1` | [`03-local-stcl-art171-repealed-art103-2-3.md`](docs/findings/03-local-stcl-art171-repealed-art103-2-3.md) |
+| 04 | 자유무역협정(FTA)관세법 제9조제2항제1호 | `"같은 제38조의3제1항"` 단어 `"법"` 누락 오타 | `FTACustomsAct.cert_0` | [`04-fta-customs-art9-missing-word.md`](docs/findings/04-fta-customs-art9-missing-word.md) |
+| 05 | 지방세기본법 제96조제8항 | `103조의19, 103조의34, 103조의41` 앞 `"제"` 접두사 3곳 누락 | `LocalTaxBasicAct.cert_0` | [`05-local-tax-basic-art96-missing-prefix.md`](docs/findings/05-local-tax-basic-art96-missing-prefix.md) |
+| 06 | 조특법 제7조의4·제132조·제91조의24 / 지특법 제168조 | 일몰기한 경과 조항 참조 (`EXPIRED_SUNSET_REF` 350건 중 대표 7건) | `STCL.cert_1`~`5`, `LocalSTCL.cert_2`~`3` | [`06-expired-sunset-references.md`](docs/findings/06-expired-sunset-references.md) |
+
+### B. 조세 산식 모순·경계 절벽 (`Tax Reversal & Cliffs`)
+| 번호 | 대상 법령·조문 | 분석 요약 | Lean 4 증명 | 상세 보고서 |
+| :---: | --- | --- | --- | --- |
+| 07 | 소득세법 제62조 | 금융소득 2,000만 원 초과 시 세금 역전 모순 및 비교과세 패치 (2,100만 원 반례) | `naive_general_can_reverse`, `art62_no_reversal` | [`07-income-tax-art62-reversal.md`](docs/findings/07-income-tax-art62-reversal.md) |
+| 08 | 소득세법 제89조·제95조 | 1세대 1주택 고가주택 2년 거주 장특공제 28%p 절벽 및 보유 3년 미만 0% 요건 | `ltcd_residence_cliff_witness`, `ltcdTable2_zero_below_3yr` | [`08-capital-gains-art95-ltcd-cliff.md`](docs/findings/08-capital-gains-art95-ltcd-cliff.md) |
+| 09 | 소득세법 제50조·제59조의4 | 부양가족 소득 100만/500만 원 연쇄 실격 절벽(의료비 예외) 및 가구합산 혼인 페널티 | `dependent_cascade_disqualification`, `household_cap_marriage_penalty_witness` | [`09-settlement-dependent-and-marriage-cliffs.md`](docs/findings/09-settlement-dependent-and-marriage-cliffs.md) |
+
+---
+
 ## 빠른 시작 (Quickstart)
 
 ### 1. Lean 4 빌드 및 실행기 확인
