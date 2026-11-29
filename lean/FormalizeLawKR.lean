@@ -7,3 +7,5 @@ import FormalizeLawKR.Tax.STCL.Art126_2
 import FormalizeLawKR.Tax.IncomeTax.Settlement
 import FormalizeLawKR.Tax.IncomeTax.Art62
 import FormalizeLawKR.Tax.IncomeTax.Invariants
+import FormalizeLawKR.Tax.CapitalGains.HighValueHome
+import FormalizeLawKR.Tax.STCL.MinimumTax
