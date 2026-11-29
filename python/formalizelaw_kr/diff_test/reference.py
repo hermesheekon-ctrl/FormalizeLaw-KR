@@ -211,7 +211,9 @@ def compute_capital_gains_tax(
 
     table1_rate = 0 if holding_years < 3 else min(30, holding_years * 2)
     table2_rate = (
-        (0 if holding_years < 3 else min(40, holding_years * 4))
+        0
+        if holding_years < 3
+        else min(40, holding_years * 4)
         + (0 if residence_years < 2 else min(40, residence_years * 4))
     )
 

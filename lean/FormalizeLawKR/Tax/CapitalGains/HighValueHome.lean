@@ -23,8 +23,10 @@ def ltcdTable1RatePct (holdingYears : Nat) : Nat :=
 보유기간 3년 이상 연 4%(최대 40%) + 거주기간 2년 이상 연 4%(최대 40%), 합산 최대 80%.
 -/
 def ltcdTable2RatePct (holdingYears residenceYears : Nat) : Nat :=
-  (if holdingYears < 3 then 0 else min 40 (holdingYears * 4)) +
-    (if residenceYears < 2 then 0 else min 40 (residenceYears * 4))
+  if holdingYears < 3 then 0
+  else
+    min 40 (holdingYears * 4) +
+      (if residenceYears < 2 then 0 else min 40 (residenceYears * 4))
 
 /-- 부동산 양도소득세 계산 입력 명세. -/
 structure CapitalGainsInput where
@@ -123,15 +125,20 @@ theorem ltcdTable1_le_30 (holdingYears : Nat) :
 theorem ltcdTable2_le_80 (holdingYears residenceYears : Nat) :
     ltcdTable2RatePct holdingYears residenceYears ≤ 80 := by
   unfold ltcdTable2RatePct
-  have h1 : (if holdingYears < 3 then 0 else min 40 (holdingYears * 4)) ≤ 40 := by
-    split
-    · omega
-    · exact Nat.min_le_left 40 _
-  have h2 : (if residenceYears < 2 then 0 else min 40 (residenceYears * 4)) ≤ 40 := by
-    split
-    · omega
-    · exact Nat.min_le_left 40 _
-  omega
+  split
+  · omega
+  · have h1 : min 40 (holdingYears * 4) ≤ 40 := Nat.min_le_left 40 _
+    have h2 : (if residenceYears < 2 then 0 else min 40 (residenceYears * 4)) ≤ 40 := by
+      split
+      · omega
+      · exact Nat.min_le_left 40 _
+    omega
+
+/-- 보유기간이 3년 미만이면 표 2 장기보유특별공제율도 0%이다 (소득세법 제95조 제2항 본문). -/
+theorem ltcdTable2_zero_below_3yr (holdingYears residenceYears : Nat) (h : holdingYears < 3) :
+    ltcdTable2RatePct holdingYears residenceYears = 0 := by
+  unfold ltcdTable2RatePct
+  simp [h]
 
 /-- 비과세 미적용 조정대상지역 다주택자는 장기보유특별공제율이 0%이다. -/
 theorem regulated_multihome_zero_ltcd (inp : CapitalGainsInput)
