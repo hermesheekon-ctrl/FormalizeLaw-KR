@@ -14,3 +14,5 @@ import FormalizeLawKR.Tax.CapitalGains.HighValueHome
 import FormalizeLawKR.Tax.CapitalGains.MultiHomeAndMixedUse
 import FormalizeLawKR.Tax.Inheritance.GiftAggregation
 import FormalizeLawKR.Tax.STCL.MinimumTax
+import FormalizeLawKR.Tax.VAT.MixedSupplyAndSimplified
+import FormalizeLawKR.Tax.CorporateTax.RatesAndLossCarryforward
