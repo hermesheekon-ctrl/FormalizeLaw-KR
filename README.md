@@ -13,16 +13,16 @@
 
 ## 핵심 실증 결과 (Key Empirical Highlights)
 
-### 1. 국가법령정보센터(`www.law.go.kr`) 현행 세법 35개·3,348개 조문 전수 실시간 감사 ([`docs/real_statute_audit.md`](docs/real_statute_audit.md))
-법제처 국가법령정보센터(`https://www.law.go.kr`, 기준일 `2026-11-30`)로부터 세법·관세·지방세 **35개 법률(총 3,348개 조문: 현행 3,082 · 삭제 266)**의 공식 HTML을 직접 수집·파싱하여 전수 린팅하고, 기존 제3자 코퍼스(`south-korea-law`, 3,347개 조문)와 교차 대조했습니다.
+### 1. 국가법령정보센터(`www.law.go.kr`) 현행 세법 35개·3,348개 조문 전수 감사 ([`docs/real_statute_audit.md`](docs/real_statute_audit.md))
+법제처 국가법령정보센터(`https://www.law.go.kr`, 기준일 `2026-11-30`)로부터 국세·관세·지방세 **35개 법률(총 3,348개 조문: 현행 3,082 · 삭제 266)**의 공식 현행 본문을 직접 수집·파싱하여 전수 점검했습니다.
 
 | 분류 | 건수 | 핵심 내용 | Lean 4 커널 증명 (`RealStatuteAuditCert.lean`) |
 | --- | ---: | --- | --- |
 | **확정 삭제 조항 불능참조** (`DEAD_REFERENCE`) | **3건** | 이미 `삭제`된 조문·호를 현행 조문이 계속 인용 (`조세특례제한법 제72조제2항 → 제63조의3`, `지방세특례제한법 제171조제1항·제2항 → 제103조제2항제3호` 2곳) | `STCL.cert_0`, `LocalSTCL.cert_0`, `LocalSTCL.cert_1` |
 | **경미한 자구·표기 오기** (`DRAFTING_TYPO`) | **5건** | 실체 조문은 모두 현행 유효하며 실질 해석 모호성 없음 (`FTA 관세특례법 제9조` 1건, `지방세기본법 제96조` 3건, `지방세특례제한법 제168조` 1건) | *비결함 경고로 분리 (인증서 제외)* |
 | **일몰기한 경과 참조** (`EXPIRED_SUNSET_REF`) | **354건 중 3건 인증** | 10년 이월공제(`조특법 제144조`)·사후관리(`제12조의3`·`제104조의25`)·기존 가입자 비과세 유지(`제91조의22` 청년도약계좌) 등 **합리적 존치**를 제외하고, 2013~2018년 만료 장기 정비 검토 대상 3건만 인증 | `STCL.cert_1` (`제7조의2`), `LocalSTCL.cert_2` (`제103조`), `LocalSTCL.cert_3` (`제109조`) |
-| **공식 수식 `alt` 마크업 오기** (`UNCLOSED_PAREN`) | **1건** *(입법 오류 아님)* | `소득세법 제48조제1항제2호`의 `law.go.kr` 수식 이미지(`flSeq=22185936`) 대체텍스트 내 `\left((3억원초과분의35퍼센트\right)` 여는 괄호 중복 오기 | *웹 메타데이터 오기 (인증서 제외)* |
-| **이전 제3자 코퍼스 아티팩트 해소** | **16건 → 0건** | 공식 `law.go.kr` HTML 직접 파싱으로 `소득세법 제21조제1항제27호`·`제164조의4` 유예 조문 및 `인지세법`(5건)·`농어촌특별세법`(10건) 표 본문을 완전 복원하여 허위 `DEAD_REFERENCE` **16건 전수 해소** | *완전 해소 (0건)* |
+
+*(참고: `소득세법 제48조제1항제2호` 수식 이미지 대체텍스트(`alt`)의 괄호 중복 1건은 웹 접근성 메타데이터 표기 사항으로 입법 오류가 아니므로 제외했습니다.)*
 
 ### 2. 외부 오픈소스 한국 세금 계산기 1,050건 차분 감사 ([`docs/external_calculator_audit.md`](docs/external_calculator_audit.md))
 `UpstageAI/korean-tax-calc-mcp` (5개 스위트×150건 = 750건) 및 `pchuri/korean-capital-gains-tax-mcp` (2개 스위트×150건 = 300건)를 컴파일된 Lean 4 평가기(`formalizelaw-kr-eval --batch`)와 총 **1,050건** 교차 검증했습니다.
@@ -35,28 +35,27 @@
 
 ## 현행 세법 감사 및 조세 산식 분석 보고서 (Statutory Audit & Structural Findings)
 
-모든 보고서는 공식 국가법령정보센터(`www.law.go.kr`, 2026-11-30) 및 비교 코퍼스(`.cache/south-korea-law` 커밋 `a4b84a6f3a94939b27bc20080a3deeabceb3c9f7`) 원문 발췌와 대응하는 Lean 4 정리를 포함합니다.
+모든 보고서는 공식 국가법령정보센터(`www.law.go.kr`, 2026-11-30 기준) 현행 원문 발췌와 대응하는 Lean 4 정리를 포함합니다.
 
 ### 종합 감사 보고서
-- **현행 세법 35개 전수 정적 감사 보고서**: [`docs/real_statute_audit.md`](docs/real_statute_audit.md)
+- **현행 세법 35개 법률 법령정비 검토 총괄 보고서**: [`docs/real_statute_audit.md`](docs/real_statute_audit.md)
 - **외부 한국 세금 계산기 1,050건 차분 감사 보고서**: [`docs/external_calculator_audit.md`](docs/external_calculator_audit.md)
 
-### 개별 법령 결함·자구 오기·일몰 참조 보고서 (01–06)
-| 번호 | 대상 법령·조문 | 분류 / 요약 | Lean 4 증명 (`RealStatuteAuditCert.lean`) | 상세 보고서 |
+### 법령정비·자구·일몰 검토 보고서 (01–05)
+| 번호 | 대상 법령·조문 | 검토 요약 | Lean 4 증명 (`RealStatuteAuditCert.lean`) | 상세 보고서 |
 | :---: | --- | --- | --- | --- |
-| 01 | 소득세법 제14조제3항제8호다목 | **코퍼스 시점 추출 불일치 (입법 오류 아님)**: `law.go.kr` 원문에는 `제21조제1항제27호`가 `[시행일: 2027. 1. 1.]` 빨간 글씨로 정상 등재됨; 코퍼스 미시행 호 제외 아티팩트 | *제외 (코퍼스 아티팩트)* | [`01-income-tax-art14-dead-ref-art21-27.md`](docs/findings/01-income-tax-art14-dead-ref-art21-27.md) |
-| 02 | 조세특례제한법 제72조제2항 | **확정 삭제 조문 불능참조**: 삭제된 `제63조의3` 인용 | `STCL.cert_0` | [`02-stcl-art72-repealed-art63-3.md`](docs/findings/02-stcl-art72-repealed-art63-3.md) |
-| 03 | 지방세특례제한법 제171조제1항·제2항 | **확정 삭제 호 불능참조**: 삭제된 `제103조제2항제3호` 중복 인용 (2건) | `LocalSTCL.cert_0`, `LocalSTCL.cert_1` | [`03-local-stcl-art171-repealed-art103-2-3.md`](docs/findings/03-local-stcl-art171-repealed-art103-2-3.md) |
-| 04 | 자유무역협정(FTA)관세법 제9조제2항제1호 | **`DRAFTING_TYPO` (자구 오기)**: `"같은 제38조의3제1항"` 중 `"법"` 누락 (`관세법 제38조의3제1항` 현행 유효) | *제외 (경미한 자구 오기)* | [`04-fta-customs-art9-missing-word.md`](docs/findings/04-fta-customs-art9-missing-word.md) |
-| 05 | 지방세기본법 제96조제8항 | **`DRAFTING_TYPO` (표기 오기)**: `103조의19, 103조의34, 103조의41` 앞 `"제"` 3곳 누락 (`지방세법` 전원 현행 유효) | *제외 (경미한 자구 오기)* | [`05-local-tax-basic-art96-missing-prefix.md`](docs/findings/05-local-tax-basic-art96-missing-prefix.md) |
-| 06 | 조특법 제7조의4·제132조·제91조의24 / 지특법 제168조 | **일몰기한 경과 참조 현황**: 합리적 존치(이월공제·청년도약계좌) vs 장기 정비 검토 대상 3건 선별 인증 | `STCL.cert_1`, `LocalSTCL.cert_2`, `LocalSTCL.cert_3` | [`06-expired-sunset-references.md`](docs/findings/06-expired-sunset-references.md) |
+| 01 | 조세특례제한법 제72조제2항 | **확정 삭제 조문 불능참조**: 삭제된 `제63조의3` 인용 | `STCL.cert_0` | [`01-stcl-art72-repealed-art63-3.md`](docs/findings/01-stcl-art72-repealed-art63-3.md) |
+| 02 | 지방세특례제한법 제171조제1항·제2항 | **확정 삭제 호 불능참조**: 삭제된 `제103조제2항제3호` 중복 인용 (2건) | `LocalSTCL.cert_0`, `LocalSTCL.cert_1` | [`02-local-stcl-art171-repealed-art103-2-3.md`](docs/findings/02-local-stcl-art171-repealed-art103-2-3.md) |
+| 03 | 자유무역협정(FTA)관세법 제9조제2항제1호 | **경미한 자구 오기**: `"같은 [법] 제38조의3제1항"` 중 `"법"` 누락 (`관세법 제38조의3제1항` 현행 유효) | *제외 (경미한 자구 오기)* | [`03-fta-customs-art9-missing-word.md`](docs/findings/03-fta-customs-art9-missing-word.md) |
+| 04 | 지방세기본법 제96조제8항 · 지특법 제168조제4항 | **경미한 표기 오기**: `103조의19, 103조의34, 103조의41`(3곳) 및 `114조`(1곳) 앞 `"제"` 누락 | *제외 (경미한 자구 오기)* | [`04-local-tax-basic-art96-missing-prefix.md`](docs/findings/04-local-tax-basic-art96-missing-prefix.md) |
+| 05 | 조특법 제7조의4·제132조·제91조의24 / 지특법 제168조 | **일몰기한 경과 참조 구분**: 합리적 존치(10년 이월공제·청년도약계좌) vs 장기 정비 검토 대상 3건 선별 인증 | `STCL.cert_1`, `LocalSTCL.cert_2`, `LocalSTCL.cert_3` | [`05-expired-sunset-references.md`](docs/findings/05-expired-sunset-references.md) |
 
-### 조세 산식 역전·경계 절벽 분석 보고서 (07–09)
+### 조세 산식 역전·경계 절벽 분석 보고서 (06–08)
 | 번호 | 대상 법령·조문 | 분석 요약 | Lean 4 증명 | 상세 보고서 |
 | :---: | --- | --- | --- | --- |
-| 07 | 소득세법 제62조 | 금융소득 2,000만 원 초과 시 단순 일반과세의 세금 역전 반례(2,100만 원) 및 제62조 비교과세 역전방지 증명 | `naive_general_can_reverse`, `art62_no_reversal` | [`07-income-tax-art62-reversal.md`](docs/findings/07-income-tax-art62-reversal.md) |
-| 08 | 소득세법 제89조·제95조 | 1세대 1주택 고가주택 2년 거주 장특공제 28%p 절벽 및 보유 3년 미만 0% 요건 | `ltcd_residence_cliff_witness`, `ltcdTable2_zero_below_3yr` | [`08-capital-gains-art95-ltcd-cliff.md`](docs/findings/08-capital-gains-art95-ltcd-cliff.md) |
-| 09 | 소득세법 제50조·제59조의4 | 부양가족 소득 100만/500만 원 연쇄 실격 절벽(의료비 예외) 및 가구합산 혼인 페널티 | `dependent_cascade_disqualification`, `household_cap_marriage_penalty_witness` | [`09-settlement-dependent-and-marriage-cliffs.md`](docs/findings/09-settlement-dependent-and-marriage-cliffs.md) |
+| 06 | 소득세법 제62조 | 금융소득 2,000만 원 초과 시 단순 일반과세의 세금 역전 반례(2,100만 원) 및 제62조 비교과세 역전방지 증명 | `naive_general_can_reverse`, `art62_no_reversal` | [`06-income-tax-art62-reversal.md`](docs/findings/06-income-tax-art62-reversal.md) |
+| 07 | 소득세법 제89조·제95조 | 1세대 1주택 고가주택 2년 거주 장특공제 28%p 절벽 및 보유 3년 미만 0% 요건 | `ltcd_residence_cliff_witness`, `ltcdTable2_zero_below_3yr` | [`07-capital-gains-art95-ltcd-cliff.md`](docs/findings/07-capital-gains-art95-ltcd-cliff.md) |
+| 08 | 소득세법 제50조·제59조의4 | 부양가족 소득 100만/500만 원 연쇄 실격 절벽(의료비 예외) 및 가구합산 혼인 페널티 | `dependent_cascade_disqualification`, `household_cap_marriage_penalty_witness` | [`08-settlement-dependent-and-marriage-cliffs.md`](docs/findings/08-settlement-dependent-and-marriage-cliffs.md) |
 
 ---
 
@@ -96,9 +95,9 @@ Python ↔ Lean 4 Differential Testing (`python/formalizelaw_kr/diff_test/`)
 │       ├── clean_tax_statute.xml           # 결함 0건 정상 세법 XML 픽스처
 │       └── sample_tax_statute.xml          # 5종 결함 포함 세법 XML 픽스처
 ├── docs/
-│   ├── real_statute_audit.md               # 공식 law.go.kr 35개 세법·3,348개 조문 전수 감사 보고서
+│   ├── real_statute_audit.md               # 공식 law.go.kr 35개 세법·3,348개 조문 법령정비 총괄 보고서
 │   ├── external_calculator_audit.md        # 외부 계산기 2종 1,050건 차분 감사 보고서
-│   └── findings/                           # 01–09 개별 법령 결함·산식 분석 보고서
+│   └── findings/                           # 01–08 법령정비·조세산식 검토 보고서
 ├── lean/
 │   ├── lean-toolchain                      # leanprover/lean4:v4.36.0
 │   ├── lakefile.toml
