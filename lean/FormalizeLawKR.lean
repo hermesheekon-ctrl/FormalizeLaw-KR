@@ -10,4 +10,6 @@ import FormalizeLawKR.Tax.IncomeTax.Settlement
 import FormalizeLawKR.Tax.IncomeTax.Art62
 import FormalizeLawKR.Tax.IncomeTax.Invariants
 import FormalizeLawKR.Tax.CapitalGains.HighValueHome
+import FormalizeLawKR.Tax.CapitalGains.MultiHomeAndMixedUse
+import FormalizeLawKR.Tax.Inheritance.GiftAggregation
 import FormalizeLawKR.Tax.STCL.MinimumTax

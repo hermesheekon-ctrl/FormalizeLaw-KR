@@ -24,7 +24,13 @@
 
 *(참고: `소득세법 제48조제1항제2호` 수식 이미지 대체텍스트(`alt`)의 괄호 중복 1건은 웹 접근성 메타데이터 표기 사항으로 입법 오류가 아니므로 제외했습니다.)*
 
-### 2. 외부 오픈소스 한국 세금 계산기 1,050건 차분 감사 ([`docs/external_calculator_audit.md`](docs/external_calculator_audit.md))
+### 2. 9대 세법 3단 계층(법률·시행령·시행규칙) 27개 법령·5,052개 조문 입체 감사 ([`docs/cross_statute_audit.md`](docs/cross_statute_audit.md))
+`소득세법`, `법인세법`, `부가가치세법`, `조세특례제한법`, `국세기본법`, `상속세 및 증여세법`, `지방세법`, `지방세기본법`, `지방세특례제한법` 등 9대 핵심 세법의 **법률·대통령령(시행령)·부령(시행규칙) 27개 법령(총 5,052개 조문: 현행 4,397 · 삭제 655)**에 대해 상위법·타법·내부 상호참조 무결성을 전수 점검하고, 10대 핵심 입법 결함군을 **15개 Lean 4 커널 인증서**([`CrossStatuteCert.lean`](lean/FormalizeLawKR/Linter/CrossStatuteCert.lean))로 기계 증명했습니다.
+
+- **조문·호 번호 오기 (최우선 정비)**: `지특법 시행규칙 제8조의2제5항 → 법 제80조의3제3항` (모법에 미존재), `조특법 시행령 제104조의7 → 이 법 제144조` (`"법 제144조"` 오기), `소득세법 시행규칙 제45조 → 법 제35조제1항제2호` (`제35조제3항제2호` 오기), `법인세법 시행규칙 제82조제7항 → 제50조의3제10·11항` (`제9항`까지만 존재).
+- **모법·타법 개정 미반영·시행일 미동기화**: `조특법 시행령 제27조의4 → 법 제6조제3항제20호` (`제16호` 이동 미반영), `지특법 제97조 → 소득세법 제57조제1항제1·2호` (폐지된 호 구분 잔존), `조특법 시행령 제104조의2 → 법 제104조의5` (모법 `2027-01-01` 유예와 시행령 조기 시행 간 미동기화) 등.
+
+### 3. 외부 오픈소스 한국 세금 계산기 1,050건 차분 감사 ([`docs/external_calculator_audit.md`](docs/external_calculator_audit.md))
 `UpstageAI/korean-tax-calc-mcp` (5개 스위트×150건 = 750건) 및 `pchuri/korean-capital-gains-tax-mcp` (2개 스위트×150건 = 300건)를 컴파일된 Lean 4 평가기(`formalizelaw-kr-eval --batch`)와 총 **1,050건** 교차 검증했습니다.
 
 - **`pchuri/korean-capital-gains-tax-mcp`**: 장특공제 표 1(10~40%)·표 2(거주기간 무시, 상한 52%) 오기, 다주택 중과 시 누진공제 누락 정액 과세 등 실질 결함(2025년 기준 86건, 2026년 기준 87건) 및 구법 단기세율(50%/40%, 5건) 탐지.
@@ -39,6 +45,7 @@
 
 ### 종합 감사 보고서
 - **현행 세법 35개 법률 법령정비 검토 총괄 보고서**: [`docs/real_statute_audit.md`](docs/real_statute_audit.md)
+- **9대 세법 3단 계층(27개 법령·5,052개 조문) 입체 참조 무결성 검토 보고서**: [`docs/cross_statute_audit.md`](docs/cross_statute_audit.md)
 - **외부 한국 세금 계산기 1,050건 차분 감사 보고서**: [`docs/external_calculator_audit.md`](docs/external_calculator_audit.md)
 
 ### 법령정비·자구·일몰 검토 보고서 (01–05)
@@ -50,12 +57,14 @@
 | 04 | 지방세기본법 제96조제8항 · 지특법 제168조제4항 | **경미한 표기 오기**: `103조의19, 103조의34, 103조의41`(3곳) 및 `114조`(1곳) 앞 `"제"` 누락 | *제외 (경미한 자구 오기)* | [`04-local-tax-basic-art96-missing-prefix.md`](docs/findings/04-local-tax-basic-art96-missing-prefix.md) |
 | 05 | 조특법 제7조의4·제132조·제91조의24 / 지특법 제168조 | **일몰기한 경과 참조 구분**: 합리적 존치(10년 이월공제·청년도약계좌) vs 장기 정비 검토 대상 3건 선별 인증 | `STCL.cert_1`, `LocalSTCL.cert_2`, `LocalSTCL.cert_3` | [`05-expired-sunset-references.md`](docs/findings/05-expired-sunset-references.md) |
 
-### 조세 산식 역전·경계 절벽 분석 보고서 (06–08)
+### 조세 산식 역전·경계 절벽 분석 보고서 (06–10)
 | 번호 | 대상 법령·조문 | 분석 요약 | Lean 4 증명 | 상세 보고서 |
 | :---: | --- | --- | --- | --- |
 | 06 | 소득세법 제62조 | 금융소득 2,000만 원 초과 시 단순 일반과세의 세금 역전 반례(2,100만 원) 및 제62조 비교과세 역전방지 증명 | `naive_general_can_reverse`, `art62_no_reversal` | [`06-income-tax-art62-reversal.md`](docs/findings/06-income-tax-art62-reversal.md) |
 | 07 | 소득세법 제89조·제95조 | 1세대 1주택 고가주택 2년 거주 장특공제 28%p 절벽 및 보유 3년 미만 0% 요건 | `ltcd_residence_cliff_witness`, `ltcdTable2_zero_below_3yr` | [`07-capital-gains-art95-ltcd-cliff.md`](docs/findings/07-capital-gains-art95-ltcd-cliff.md) |
 | 08 | 소득세법 제50조·제59조의4 | 부양가족 소득 100만/500만 원 연쇄 실격 절벽(의료비 예외) 및 가구합산 혼인 페널티 | `dependent_cascade_disqualification`, `household_cap_marriage_penalty_witness` | [`08-settlement-dependent-and-marriage-cliffs.md`](docs/findings/08-settlement-dependent-and-marriage-cliffs.md) |
+| 09 | 소득세법 시행령 제154조제3항·제155조 | 겸용주택 12억 원 경계 상가분 과세전환 절벽 및 일시적·혼인합가(10년) 2주택 특례 | `mixedUse_deemed_all_residential_below_12Eok`, `mixedUse_12eok_cliff_witness` | [`09-mixed-use-home-12eok-cliff.md`](docs/findings/09-mixed-use-home-12eok-cliff.md) |
+| 10 | 상속세 및 증여세법 제13조·제21조·제26조·제28조 | 5단계 누진·속산표 동치, 일괄공제(5억) 최적 경계, 10년 사전증여 합산·공제한도 | `ihTax_eq_quickTable`, `lump_sum_optimal_when_other_le_300M`, `prior_gift_bracket_push_witness` | [`10-inheritance-gift-aggregation.md`](docs/findings/10-inheritance-gift-aggregation.md) |
 
 ---
 
@@ -96,8 +105,9 @@ Python ↔ Lean 4 Differential Testing (`python/formalizelaw_kr/diff_test/`)
 │       └── sample_tax_statute.xml          # 5종 결함 포함 세법 XML 픽스처
 ├── docs/
 │   ├── real_statute_audit.md               # 공식 law.go.kr 35개 세법·3,348개 조문 법령정비 총괄 보고서
+│   ├── cross_statute_audit.md              # 9대 세법 3단 계층 27개 법령·5,052개 조문 입체 참조 무결성 보고서
 │   ├── external_calculator_audit.md        # 외부 계산기 2종 1,050건 차분 감사 보고서
-│   └── findings/                           # 01–08 법령정비·조세산식 검토 보고서
+│   └── findings/                           # 01–10 법령정비·조세산식 검토 보고서
 ├── lean/
 │   ├── lean-toolchain                      # leanprover/lean4:v4.36.0
 │   ├── lakefile.toml
@@ -108,7 +118,8 @@ Python ↔ Lean 4 Differential Testing (`python/formalizelaw_kr/diff_test/`)
 │       ├── Linter/
 │       │   ├── Kernel.lean                 # Lean 4 법령 린트 커널 & 건전성 정리
 │       │   ├── SampleCert.lean             # 샘플 XML 5종 결함 기계검증 인증서
-│       │   └── RealStatuteAuditCert.lean   # 현행 세법 감사 트리아지 6개 정리 인증서
+│       │   ├── RealStatuteAuditCert.lean   # 현행 세법 감사 트리아지 6개 정리 인증서
+│       │   └── CrossStatuteCert.lean       # 9대 세법 3단 계층 10대 결함군 15개 정리 인증서
 │       └── Tax/
 │           ├── IncomeTax/
 │           │   ├── Rates.lean              # 소득세법 제55조 기본세율(누진식 = 속산표 동치)
@@ -117,7 +128,10 @@ Python ↔ Lean 4 Differential Testing (`python/formalizelaw_kr/diff_test/`)
 │           │   ├── Art62.lean              # 제62조 금융소득 종합과세 비교과세 & 역전방지
 │           │   └── Invariants.lean         # 부양가족 연쇄실격, 중복배제 매트릭스, 혼인 페널티
 │           ├── CapitalGains/
-│           │   └── HighValueHome.lean      # 제89조·제95조·제103조 1세대1주택 12억·장특공제
+│           │   ├── HighValueHome.lean      # 제89조·제95조·제103조 1세대1주택 12억·장특공제
+│           │   └── MultiHomeAndMixedUse.lean # 시행령 제154조③·제155조①⑤ 겸용주택·2주택 특례
+│           ├── Inheritance/
+│           │   └── GiftAggregation.lean    # 상증세법 제13조·제21조·제26조·제28조 합산과세·공제한도
 │           └── STCL/
 │               ├── Art126_2.lean           # 조특법 제126조의2 신용카드 등 사용금액 소득공제
 │               └── MinimumTax.lean         # 제127조 중복배제, 제132조 최저한세, 제144조 FIFO, 농특세
@@ -125,12 +139,13 @@ Python ↔ Lean 4 Differential Testing (`python/formalizelaw_kr/diff_test/`)
     ├── pyproject.toml
     ├── formalizelaw_kr/
     │   ├── __init__.py
-    │   ├── linter/                         # 공식 law.go.kr 수집기, XML/코퍼스 파서, 정적 린터, 인증서 생성기
+    │   ├── linter/                         # 공식 law.go.kr 수집기, XML/코퍼스/3단 계층 파서, 정적 린터, 인증서 생성기
     │   │   ├── xml_parser.py
     │   │   ├── law_go_kr.py
     │   │   ├── checks.py
     │   │   ├── certgen.py
     │   │   ├── corpus_audit.py
+    │   │   ├── cross_statute.py
     │   │   └── cli.py
     │   └── diff_test/                      # 독립 Python 참조 구현, 차분 테스트, 외부 감사
     │       ├── reference.py
@@ -141,6 +156,7 @@ Python ↔ Lean 4 Differential Testing (`python/formalizelaw_kr/diff_test/`)
         ├── test_linter.py
         ├── test_law_go_kr.py
         ├── test_corpus_audit.py
+        ├── test_cross_statute.py
         ├── test_diff_harness.py
         └── test_external_audit.py
 ```
@@ -152,7 +168,9 @@ Python ↔ Lean 4 Differential Testing (`python/formalizelaw_kr/diff_test/`)
 - **기반 타입 및 법령 정적 린터·커널 (`Types.lean`, `Linter/Kernel.lean`)**: `KRW`, `SignedKRW`, 규범 위계 `NormTier`, 국세기본법 제86조 10원 미만 절사(`truncate10_le`, `truncate10_mod_ten`), 린트 커널 건전성 정리(`isDeadRef_eq_true_iff`, `hasDuplicateKey_cons_cons_same`, `isExpiredSunsetRef_of_mem`).
 - **소득세 기본세율·연말정산·신용카드 (`Rates.lean`, `EarnedIncome.lean`, `Art126_2.lean`, `Settlement.lean`)**: 누진계산식과 속산표의 완전 동치성(`basicTax_eq_quickTable`), 단조성(`basicTax_monotone`), 각 공제 상한 정리(`earnedIncomeDeduction_le_cap`, `earnedIncomeTaxCredit_le_cap`, `cardDeduction_le_total_cap`), 결정세액 10원 절사(`determinedTax_mod_ten`).
 - **금융소득 비교과세·실무 불변식 (`Art62.lean`, `Invariants.lean`)**: 비교과세 역전방지(`art62_no_reversal`, `naive_general_can_reverse`), 부양가족 연쇄 실격 및 의료비 예외(`dependent_cascade_disqualification`, `dependent_medical_exempt_from_income_limit`), 중복배제 대칭성(`doubleDip_symmetric`), 혼인 페널티 반례(`household_cap_marriage_penalty_witness`).
-- **양도소득세·조특법 최저한세·FIFO (`HighValueHome.lean`, `MinimumTax.lean`)**: 1세대 1주택 12억 비과세(`oneHouse_exempt_below_12Eok`), 장특공제 표 1·표 2 상한 및 3년 미만 0%(`ltcdTable1_le_30`, `ltcdTable2_le_80`, `ltcdTable2_zero_below_3yr`), 거주 2년 절벽(`ltcd_residence_cliff_witness`), 최저한세 하한·보존(`amt_preserves_floor`, `amt_credit_conservation`), FIFO 이월공제 보존(`fifo_conservation`).
+- **양도소득세·조특법 최저한세·FIFO (`HighValueHome.lean`, `MultiHomeAndMixedUse.lean`, `MinimumTax.lean`)**: 1세대 1주택 12억 비과세(`oneHouse_exempt_below_12Eok`), 장특공제 표 1·표 2 상한 및 3년 미만 0%(`ltcdTable1_le_30`, `ltcdTable2_le_80`, `ltcdTable2_zero_below_3yr`), 거주 2년 절벽(`ltcd_residence_cliff_witness`), 겸용주택 12억 절벽(`mixedUse_deemed_all_residential_below_12Eok`, `mixedUse_12eok_cliff_witness`), 일시적·혼인합가 10년 2주택 특례(`isTempTwoHouseExempt`, `isMarriageTwoHouseExempt`), 최저한세 하한·보존(`amt_preserves_floor`, `amt_credit_conservation`), FIFO 이월공제 보존(`fifo_conservation`).
+- **상속세 및 증여세 (`Inheritance/GiftAggregation.lean`)**: 5단계 누진세율과 속산표 동치성(`ihTax_eq_quickTable`), 과세표준 단조성(`ihTax_monotone`), 일괄공제(5억) 최적 경계(`lump_sum_optimal_when_other_le_300M`), 10년 사전증여 합산 및 공제한도 제약(`credit_applied_le_gross`, `prior_gift_bracket_push_witness`).
+- **3단 계층 교차 감사 인증서 (`Linter/CrossStatuteCert.lean`)**: 9대 세법 27개 법령(법률·시행령·시행규칙) 입체 참조 무결성 감사에서 확인된 10대 핵심 결함군에 대한 15개 Lean 4 커널 인증서.
 
 ---
 
@@ -218,6 +236,9 @@ PYTHONPATH=python python3 -m pytest python/tests -v
 
 ## 한계 및 면책 조항 (Limitations & Disclaimer)
 
-1. **형식화 간극 (Translation / Modeling Gap)**: Lean 4는 우리가 작성한 형식 모델(`FormalizeLawKR.Tax.*`) 내부의 수학적·논리적 성질을 커널 수준에서 완벽히 증명하지만, **대한민국 법령의 자연어 조문이 해당 형식 모델로 정확히 번역되었는지 여부**는 기계적으로 증명될 수 없으며 인간 법률·세무 전문가의 검토에 의존합니다.
-2. **법률 본문과 하위법령·행정해석·판례의 범위 차이**: 본 프로젝트는 주로 법률 본문과 부칙을 대상으로 하며, 대통령령(시행령)·기획재정부령(시행규칙), 국세청 예규·유권해석, 대법원 판례 및 납세자의 구체적 사실관계에 따른 예외(특례 배제·경과규정)를 모두 포괄하지 않습니다.
-3. **비자문 면책 (Not Legal or Tax Advice)**: 본 저장소의 코드, 증명, 감사 보고서는 **연구·소프트웨어 검증·입법 품질 분석 목적의 오픈소스 산출물**이며, 어떠한 경우에도 법률 자문이나 세무 대리·신고 지침을 구성하지 않습니다. 실제 세무 신고 및 법적 판단은 반드시 세무사·변호사 등 전문가와 관할 세무관서의 확인을 거치시기 바랍니다.
+1. **고시·예규·통칙·판례 및 별표·서식 미포함**: 본 프로젝트의 법령 감사 및 형식 모델은 `법률`·`대통령령(시행령)`·`부령(시행규칙)`의 조문 본문과 일부 부칙을 대상으로 하며, 국세청·기획재정부·행정안전부의 고시·훈령·예규·기본통칙, 대법원·헌법재판소 판례, 지방자치단체 조례, 별표·별지 서식 내부 규정은 포괄하지 않습니다.
+2. **27개 외 타 부처 소관 법령 인용 미검증**: 「민법」, 「상법」, 「자본시장과 금융투자업에 관한 법률」, 「근로기준법」 등 점검 대상 세법 목록(35개 법률 / 9대 세법 27개 3단 법령) 외의 타 부처 소관 법령 조문 인용(`「타법」 제N조`)은 외부 조문 색인 부재로 존재 여부를 검증하지 않았습니다.
+3. **미형식화 세목 및 개별 특례**: 현재 Lean 4 세법 형식 모델(`FormalizeLawKR.Tax.*`)은 종합소득세 연말정산·금융소득 비교과세·부동산 양도소득세(1세대 1주택·겸용주택·2주택 특례)·상속세 합산과세·조특법 최저한세·FIFO에 집중되어 있으며, 부가가치세·취득세·재산세·종합부동산세·법인세 일반 손익조정 및 개별 조특법 감면 요건 전체는 형식화되어 있지 않습니다.
+4. **자연어 → Lean 4 명세 격차 (Translation / Modeling Gap)**: Lean 4는 우리가 작성한 형식 모델 내부의 수학적·논리적 성질을 커널 수준에서 완벽히 증명하지만, **대한민국 법령의 자연어 조문이 해당 형식 모델로 누락 없이 번역되었는지 여부**는 기계적으로 증명할 수 없으며 법률·세무 전문가의 검토에 의존합니다.
+5. **불확정 개념 및 실질과세 원칙 해석 한계**: 세법상 불확정 개념("정당한 사유", "부당한 행위", "경제적 실질" 등), `국세기본법 제14조` 실질과세 원칙, 부당행위계산부인, 부칙 경과규정에 따른 사실관계별 예외 판단은 정형적 형식검증 범위를 벗어납니다.
+6. **비자문 면책 (Not Legal or Tax Advice)**: 본 저장소의 코드, 증명, 감사 보고서는 **연구·소프트웨어 검증·입법 품질 분석 목적의 오픈소스 산출물**이며, 어떠한 경우에도 법률 자문이나 세무 대리·신고 지침을 구성하지 않습니다. 실제 세무 신고 및 법적 판단은 반드시 세무사·변호사 등 전문가와 관할 세무관서의 확인을 거치시기 바랍니다.
