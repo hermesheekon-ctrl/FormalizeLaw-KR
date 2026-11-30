@@ -16,3 +16,6 @@ import FormalizeLawKR.Tax.Inheritance.GiftAggregation
 import FormalizeLawKR.Tax.STCL.MinimumTax
 import FormalizeLawKR.Tax.VAT.MixedSupplyAndSimplified
 import FormalizeLawKR.Tax.CorporateTax.RatesAndLossCarryforward
+import FormalizeLawKR.Tax.PropertyTax.ComprehensiveRealEstate
+import FormalizeLawKR.Tax.BasicTax.Penalties
+import FormalizeLawKR.Tax.International.ThinCap
