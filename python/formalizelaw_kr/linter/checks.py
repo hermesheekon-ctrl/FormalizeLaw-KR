@@ -13,7 +13,7 @@ _RE_LEADING_ARTICLE_HEADER = re.compile(
     r"^\s*제\s*\d+\s*조(?:\s*의\s*\d+)?(?:\s*\([^)]*\))?\s*"
 )
 _RE_INTERNAL_REF = re.compile(
-    r"제(\d+)조(?:의\s*(\d+))?(?:제(\d+)항)?(?:제(\d+)호(?:의\s*(\d+))?)?"
+    r"제(\d+)조(?:의\s*(\d+))?(?:제(\d+)항)?(?:제(\d+)호(?:의\s*(\d+)(?!(?:\s*세대|\s*가구|\s*인|\s*개|\s*년|\s*월|\s*일|\s*차|\s*배|\s*층)))?)?"
 )
 _RE_JUNYONG_REF = re.compile(
     r"(제(\d+)조(?:의\s*(\d+))?(?:제(\d+)항)?(?:제(\d+)호(?:의\s*(\d+))?)?)\s*(?:을|를)\s*(?:각각\s*)?준용(?:한다|하는)"
@@ -22,8 +22,9 @@ _RE_EXTERNAL_PREFIX = re.compile(
     r"(?:"
     r"「[^」]+」"
     r"|『[^』]+』"
-    r"|같은\s*법(?:\s*시행령|\s*시행규칙)?"
-    r"|(?!이\s*법)(?!관계\s*법)(?!다른\s*법)[가-힣]{2,}(?:법|령|규칙|규정|조례)(?:\s*시행령|\s*시행규칙)?"
+    r"|(?<![가-힣])(?:같은\s*(?:법|영|규칙)|동법)(?:\s*시행령|\s*시행규칙)?"
+    r"|(?!이\s*(?:법|영|규칙))(?!관계\s*(?:법|영|규칙))(?!다른\s*(?:법|영|규칙))[가-힣]{2,}(?:법|령|규칙|규정|조례)(?:\s*시행령|\s*시행규칙)?"
+    r"|(?<![가-힣])(?:법|영|규칙)(?![가-힣])"
     r"|부칙"
     r"|협정"
     r")\s*$"
@@ -32,13 +33,14 @@ _RE_EXTERNAL_MARKER = re.compile(
     r"(?:"
     r"「[^」]+」"
     r"|『[^』]+』"
-    r"|같은\s*법(?:\s*시행령|\s*시행규칙)?"
-    r"|(?!이\s*법)(?!관계\s*법)(?!다른\s*법)[가-힣]{2,}(?:법|령|규칙|규정|조례)(?:\s*시행령|\s*시행규칙)?"
+    r"|(?<![가-힣])(?:같은\s*(?:법|영|규칙)|동법)(?:\s*시행령|\s*시행규칙)?"
+    r"|(?!이\s*(?:법|영|규칙))(?!관계\s*(?:법|영|규칙))(?!다른\s*(?:법|영|규칙))[가-힣]{2,}(?:법|령|규칙|규정|조례)(?:\s*시행령|\s*시행규칙)?"
+    r"|(?<![가-힣])(?:법|영|규칙)(?![가-힣])"
     r"|부칙"
     r"|협정"
     r")"
 )
-_RE_THIS_LAW_MARKER = re.compile(r"(?:이\s*법|본법|이\s*조)")
+_RE_THIS_LAW_MARKER = re.compile(r"(?<![가-힣])(?:이\s*(?:법|영|규칙)|본(?:법|영|규칙)|이\s*조)")
 _RE_QUOTED_LAW_TITLE = re.compile(r"「[^」]+」|『[^』]+』")
 _RE_HISTORICAL_PREFIX = re.compile(r"(?:종전|구)\s*$")
 _RE_SUNSET_DATE = re.compile(
@@ -185,6 +187,7 @@ def _is_pure_chain_gap(gap: str, from_external: bool = False) -> bool:
         )
     g = re.sub(r"제\d+(?:편|장|절|관|항|호)(?:의\s*\d+)?", "", g)
     g = re.sub(r"(?:[가-힣]목|\d+의\d+|\d+\))", "", g)
+    g = re.sub(r"(?:각\s*호|계산식|외의|부분|이외의|본문|단서|전문)", "", g)
     return bool(
         re.fullmatch(
             r"[\s,ㆍ및또는와과이나부터까지에서각같은조항호목의규정전단후단본문단서()\[\]“”\"'중]*",
@@ -212,7 +215,10 @@ def _inside_any_span(start: int, end: int, spans: list[tuple[int, int]]) -> bool
 
 def _is_external_citation(text: str, start: int) -> bool:
     prefix = text[:start]
-    if re.search(r"이\s*법\s*$", prefix):
+    if re.search(
+        r"(?<![가-힣])(?:이\s*(?:법|영|규칙)|본(?:법|영|규칙)|관계\s*(?:법|영|규칙)|다른\s*(?:법|영|규칙))\s*$",
+        prefix,
+    ):
         return False
     if _RE_MISSING_LAW_WORD_PREFIX.search(prefix):
         return True
@@ -234,6 +240,7 @@ def _iter_internal_citations(
     ignored_spans = _external_ignored_spans(text)
     prev_end = start_offset
     in_external_scope = False
+    paren_stack: list[bool] = []
 
     for m in _RE_INTERNAL_REF.finditer(text, start_offset):
         if _inside_any_span(m.start(), m.end(), ignored_spans):
@@ -247,23 +254,65 @@ def _iter_internal_citations(
             continue
 
         gap_clean = re.sub(
-            r"\([^)]{1,250}(?:말한다|제외한다|포함한다|한정한다|해당한다)\)", "", gap
+            r"\([^)]{0,250}(?:이하[^)]{0,80}(?:한다|같다)|말한다|제외한다|포함한다|한정한다|해당한다)\)",
+            "",
+            gap,
         )
-        ext_matches = list(_RE_EXTERNAL_MARKER.finditer(gap_clean))
-        this_matches = list(_RE_THIS_LAW_MARKER.finditer(gap_clean))
-        last_ext = ext_matches[-1].end() if ext_matches else -1
-        last_this = this_matches[-1].end() if this_matches else -1
+        # Walk `gap_clean` keeping track of actual open `(` so sub-item markers like `2)`
+        # when `paren_stack` is empty remain intact in the chain segment.
+        segments: list[str | tuple[str]] = []
+        buf: list[str] = []
+        for ch in gap_clean:
+            if ch == "(":
+                if buf:
+                    segments.append("".join(buf))
+                    buf.clear()
+                segments.append(("(",))
+            elif ch == ")" and (
+                len(paren_stack)
+                + sum(1 for s in segments if s == ("(",))
+                - sum(1 for s in segments if s == (")",))
+                > 0
+            ):
+                if buf:
+                    segments.append("".join(buf))
+                    buf.clear()
+                segments.append((")",))
+            else:
+                buf.append(ch)
+        if buf:
+            segments.append("".join(buf))
 
-        if last_this > last_ext:
-            in_external_scope = False
-        elif last_ext >= 0:
-            tail = gap_clean[last_ext:]
-            in_external_scope = _is_pure_chain_gap(tail, from_external=True) or bool(
-                re.fullmatch(r"[\s제\d편장절관의()“”\"'중,ㆍ및또는]*", tail)
-            )
-        elif in_external_scope:
-            if not _is_pure_chain_gap(gap_clean, from_external=True):
+        for seg in segments:
+            if seg == ("(",):
+                paren_stack.append(in_external_scope)
+                continue
+            if seg == (")",):
+                if paren_stack:
+                    in_external_scope = paren_stack.pop()
+                continue
+            assert isinstance(seg, str)
+
+            this_matches = list(_RE_THIS_LAW_MARKER.finditer(seg))
+            this_spans = [(tm.start(), tm.end()) for tm in this_matches]
+            ext_matches = [
+                em
+                for em in _RE_EXTERNAL_MARKER.finditer(seg)
+                if not _inside_any_span(em.start(), em.end(), this_spans)
+            ]
+            last_ext = ext_matches[-1].end() if ext_matches else -1
+            last_this = this_matches[-1].end() if this_matches else -1
+
+            if last_this > last_ext:
                 in_external_scope = False
+            elif last_ext >= 0:
+                tail = seg[last_ext:]
+                in_external_scope = _is_pure_chain_gap(tail, from_external=True) or bool(
+                    re.fullmatch(r"[\s제\d편장절관의()“”\"'중,ㆍ및또는]*", tail)
+                )
+            elif in_external_scope:
+                if not _is_pure_chain_gap(seg, from_external=True):
+                    in_external_scope = False
 
         if in_external_scope or _is_external_citation(text, m.start()):
             in_external_scope = True

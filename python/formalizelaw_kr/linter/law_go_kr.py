@@ -72,6 +72,24 @@ KOREAN_TAX_STATUTES: tuple[str, ...] = (
     "주타이베이 대한민국 대표부와 주한국 타이베이 대표부 간의 소득에 관한 조세의 이중과세 방지와 탈세 예방을 위한 약정의 이행에 관한 법률",
 )
 
+CORE_TAX_FAMILIES: tuple[str, ...] = (
+    "소득세법",
+    "법인세법",
+    "부가가치세법",
+    "조세특례제한법",
+    "국세기본법",
+    "상속세 및 증여세법",
+    "지방세법",
+    "지방세기본법",
+    "지방세특례제한법",
+)
+
+CORE_TAX_3TIER_STATUTES: tuple[str, ...] = tuple(
+    name
+    for law in CORE_TAX_FAMILIES
+    for name in (law, f"{law} 시행령", f"{law} 시행규칙")
+)
+
 _DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (compatible; FormalizeLawKR/1.0; +https://github.com/heekonkim/legalize)"
 )
@@ -95,7 +113,7 @@ _RE_CT_SUB = re.compile(
 )
 _RE_EFF_BRACKET = re.compile(r"\[시행\s*(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.")
 _RE_LAW_TYPE_BRACKET = re.compile(
-    r"\[(법률|대통령령|총리령|부령|조례|규칙|훈령|예규|고시|헌법)\s*제"
+    r"\[(법률|대통령령|총리령|[가-힣]*부령|조례|규칙|훈령|예규|고시|헌법)\s*제"
 )
 
 _RE_ARTICLE_HEADER = re.compile(
@@ -664,6 +682,26 @@ def _freeze_article(art: _MutableArticle) -> Article:
     )
 
 
+def _append_continuation_line(
+    line: str,
+    cur_art: _MutableArticle,
+    cur_para: _MutablePara | None,
+    cur_sub: _MutableSub | None,
+    cur_item: _MutableItem | None,
+) -> None:
+    """Attach a plain continuation line (e.g., table row or nested figure) to the active unit."""
+    if not line:
+        return
+    if cur_item is not None:
+        cur_item.content = f"{cur_item.content}\n{line}"
+    elif cur_sub is not None:
+        cur_sub.content = f"{cur_sub.content}\n{line}"
+    elif cur_para is not None:
+        cur_para.content = f"{cur_para.content}\n{line}" if cur_para.content else line
+    else:
+        cur_art.content_lines.append(line)
+
+
 def _append_unit_line(
     line: str,
     cur_art: _MutableArticle,
@@ -765,14 +803,7 @@ def parse_law_go_kr_html(
         if ev.kind == "table":
             if cur_art is not None:
                 for row in ev.table_rows:
-                    cur_para, cur_sub, cur_item = _append_unit_line(
-                        row,
-                        cur_art,
-                        cur_para,
-                        cur_sub,
-                        cur_item,
-                        allow_unpunctuated_sub=False,
-                    )
+                    _append_continuation_line(row, cur_art, cur_para, cur_sub, cur_item)
             continue
 
         p_cls_tokens = set(ev.p_class.split())
@@ -868,15 +899,24 @@ def parse_law_go_kr_html(
             cur_para, cur_sub, cur_item = _append_unit_line(
                 ln, cur_art, cur_para, cur_sub, cur_item
             )
+        nested_img = (
+            cur_sub is not None
+            and any(tok.startswith(("pty1_de3", "pty1_de4")) for tok in p_cls_tokens)
+        )
         for img_ln in ev.img_lines:
-            cur_para, cur_sub, cur_item = _append_unit_line(
-                img_ln,
-                cur_art,
-                cur_para,
-                cur_sub,
-                cur_item,
-                allow_unpunctuated_sub=True,
-            )
+            if nested_img:
+                _append_continuation_line(
+                    img_ln, cur_art, cur_para, cur_sub, cur_item
+                )
+            else:
+                cur_para, cur_sub, cur_item = _append_unit_line(
+                    img_ln,
+                    cur_art,
+                    cur_para,
+                    cur_sub,
+                    cur_item,
+                    allow_unpunctuated_sub=True,
+                )
 
     frozen_articles = tuple(_freeze_article(articles_by_key[k]) for k in ordered_keys)
     addenda = _parse_addenda_html(addenda_html)
@@ -946,6 +986,11 @@ def _build_cli() -> argparse.ArgumentParser:
         help="Audit all 35 major Korean tax/customs statutes.",
     )
     group.add_argument(
+        "--core-3tier",
+        action="store_true",
+        help="Audit all 27 statutes (법률, 시행령, 시행규칙) for the 9 core Korean tax laws.",
+    )
+    group.add_argument(
         "--laws",
         nargs="+",
         metavar="LAW_NAME",
@@ -984,7 +1029,12 @@ def _build_cli() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_cli().parse_args(argv)
-    law_names = KOREAN_TAX_STATUTES if args.all_tax_laws else tuple(args.laws)
+    if args.all_tax_laws:
+        law_names = KOREAN_TAX_STATUTES
+    elif args.core_3tier:
+        law_names = CORE_TAX_3TIER_STATUTES
+    else:
+        law_names = tuple(args.laws)
     results = audit_law_go_kr(
         law_names=law_names,
         cache_dir=args.cache_dir,
