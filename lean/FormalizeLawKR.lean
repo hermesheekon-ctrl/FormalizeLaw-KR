@@ -19,3 +19,4 @@ import FormalizeLawKR.Tax.CorporateTax.RatesAndLossCarryforward
 import FormalizeLawKR.Tax.PropertyTax.ComprehensiveRealEstate
 import FormalizeLawKR.Tax.BasicTax.Penalties
 import FormalizeLawKR.Tax.International.ThinCap
+import FormalizeLawKR.CapitalMarkets.DisclosureAndTenderOffer
