@@ -3,6 +3,7 @@ import FormalizeLawKR.Linter.Kernel
 import FormalizeLawKR.Linter.SampleCert
 import FormalizeLawKR.Linter.RealStatuteAuditCert
 import FormalizeLawKR.Linter.CrossStatuteCert
+import FormalizeLawKR.Linter.FullTax3TierCert
 import FormalizeLawKR.Tax.IncomeTax.Rates
 import FormalizeLawKR.Tax.IncomeTax.EarnedIncome
 import FormalizeLawKR.Tax.STCL.Art126_2

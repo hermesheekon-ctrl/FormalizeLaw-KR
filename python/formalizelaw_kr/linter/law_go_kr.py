@@ -90,6 +90,23 @@ CORE_TAX_3TIER_STATUTES: tuple[str, ...] = tuple(
     for name in (law, f"{law} 시행령", f"{law} 시행규칙")
 )
 
+EXTERNAL_MINISTRY_STATUTES: tuple[str, ...] = (
+    "민법",
+    "상법",
+    "자본시장과 금융투자업에 관한 법률",
+    "근로기준법",
+    "건축법",
+    "주택법",
+    "국토의 계획 및 이용에 관한 법률",
+    "도시 및 주거환경정비법",
+    "은행법",
+    "여신전문금융업법",
+    "중소기업기본법",
+    "국민건강보험법",
+    "국민연금법",
+    "행정기본법",
+)
+
 _DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (compatible; FormalizeLawKR/1.0; +https://github.com/heekonkim/legalize)"
 )
@@ -297,32 +314,64 @@ def _save_cache_index(cache_dir: Path, index: dict[str, dict[str, str]]) -> None
     )
 
 
-def download_statute_html(
+def _load_missing_cache(cache_dir: Path) -> set[str]:
+    missing_path = cache_dir / "missing.json"
+    if not missing_path.is_file():
+        return set()
+    try:
+        data = json.loads(missing_path.read_text(encoding="utf-8"))
+        return set(data) if isinstance(data, list) else set()
+    except (json.JSONDecodeError, OSError):
+        return set()
+
+
+def _save_missing_cache(cache_dir: Path, missing: set[str]) -> None:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    missing_path = cache_dir / "missing.json"
+    missing_path.write_text(
+        json.dumps(sorted(missing), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _lookup_cached_entry(
+    law_name: str, cache_dir: Path, index: dict[str, dict[str, str]]
+) -> tuple[LawGoKrMetadata, Path] | None:
+    cached = index.get(law_name)
+    if not cached:
+        target_norm = re.sub(r"\s+", "", law_name)
+        for key, entry in index.items():
+            if (
+                re.sub(r"\s+", "", key) == target_norm
+                or re.sub(r"\s+", "", entry.get("name", "")) == target_norm
+            ):
+                cached = entry
+                break
+    if not cached:
+        return None
+    html_file = cache_dir / cached["html_file"]
+    if not html_file.is_file():
+        return None
+    meta = LawGoKrMetadata(
+        name=cached.get("name", law_name),
+        lsi_seq=cached["lsi_seq"],
+        ef_yd=cached["ef_yd"],
+        landing_url=cached.get("landing_url", build_landing_url(law_name)),
+        info_url=cached.get(
+            "info_url", build_info_r_url(cached["lsi_seq"], cached["ef_yd"])
+        ),
+    )
+    return meta, html_file
+
+
+def _fetch_and_cache_statute(
+    meta: LawGoKrMetadata,
     law_name: str,
     cache_dir: Path,
-    refresh: bool = False,
-    delay: float = 0.25,
-    timeout: float = 30.0,
+    index: dict[str, dict[str, str]],
+    delay: float,
+    timeout: float,
 ) -> tuple[LawGoKrMetadata, Path]:
-    """Return `(metadata, html_path)` from cache or download directly from `law.go.kr`."""
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    index = _load_cache_index(cache_dir)
-    cached = index.get(law_name)
-    if not refresh and cached:
-        html_file = cache_dir / cached["html_file"]
-        if html_file.is_file():
-            meta = LawGoKrMetadata(
-                name=cached.get("name", law_name),
-                lsi_seq=cached["lsi_seq"],
-                ef_yd=cached["ef_yd"],
-                landing_url=cached.get("landing_url", build_landing_url(law_name)),
-                info_url=cached.get(
-                    "info_url", build_info_r_url(cached["lsi_seq"], cached["ef_yd"])
-                ),
-            )
-            return meta, html_file
-
-    meta = fetch_law_metadata(law_name, timeout=timeout)
     if delay > 0:
         time.sleep(delay)
     html_text = fetch_law_html(meta.lsi_seq, meta.ef_yd, timeout=timeout)
@@ -344,6 +393,98 @@ def download_statute_html(
     }
     _save_cache_index(cache_dir, index)
     return meta, html_path
+
+
+def download_statute_html(
+    law_name: str,
+    cache_dir: Path,
+    refresh: bool = False,
+    delay: float = 0.25,
+    timeout: float = 30.0,
+) -> tuple[LawGoKrMetadata, Path]:
+    """Return `(metadata, html_path)` from cache or download directly from `law.go.kr`."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    index = _load_cache_index(cache_dir)
+    if not refresh:
+        hit = _lookup_cached_entry(law_name, cache_dir, index)
+        if hit is not None:
+            return hit
+
+    meta = fetch_law_metadata(law_name, timeout=timeout)
+    return _fetch_and_cache_statute(meta, law_name, cache_dir, index, delay, timeout)
+
+
+def download_statute_html_optional(
+    law_name: str,
+    cache_dir: Path,
+    refresh: bool = False,
+    delay: float = 0.25,
+    timeout: float = 30.0,
+) -> tuple[LawGoKrMetadata, Path] | None:
+    """Download a statute if it exists on `law.go.kr`, returning `None` if absent."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    index = _load_cache_index(cache_dir)
+    missing = _load_missing_cache(cache_dir)
+    if not refresh:
+        hit = _lookup_cached_entry(law_name, cache_dir, index)
+        if hit is not None:
+            return hit
+        if law_name in missing:
+            return None
+
+    try:
+        meta = fetch_law_metadata(law_name, timeout=timeout)
+    except ValueError:
+        missing.add(law_name)
+        _save_missing_cache(cache_dir, missing)
+        return None
+
+    if re.sub(r"\s+", "", meta.name) != re.sub(r"\s+", "", law_name):
+        missing.add(law_name)
+        _save_missing_cache(cache_dir, missing)
+        return None
+
+    if law_name in missing:
+        missing.discard(law_name)
+        _save_missing_cache(cache_dir, missing)
+    return _fetch_and_cache_statute(meta, law_name, cache_dir, index, delay, timeout)
+
+
+def resolve_full_3tier_statutes(
+    tax_laws: Sequence[str] = KOREAN_TAX_STATUTES,
+    external_laws: Sequence[str] = EXTERNAL_MINISTRY_STATUTES,
+    cache_dir: Path = Path(".cache/law-go-kr"),
+    refresh: bool = False,
+    delay: float = 0.25,
+    include_external: bool = True,
+) -> list[tuple[LawGoKrMetadata, Path]]:
+    """Fetch/load all tax laws, their existing decrees/rules, and optional external ministry statutes."""
+    resolved: list[tuple[LawGoKrMetadata, Path]] = []
+    seen_names: set[str] = set()
+    for law in tax_laws:
+        meta, path = download_statute_html(
+            law, cache_dir=cache_dir, refresh=refresh, delay=delay
+        )
+        if meta.name not in seen_names:
+            seen_names.add(meta.name)
+            resolved.append((meta, path))
+        for tier in ("시행령", "시행규칙"):
+            cand = f"{law} {tier}"
+            opt = download_statute_html_optional(
+                cand, cache_dir=cache_dir, refresh=refresh, delay=delay
+            )
+            if opt is not None and opt[0].name not in seen_names:
+                seen_names.add(opt[0].name)
+                resolved.append(opt)
+    if include_external:
+        for ext in external_laws:
+            meta, path = download_statute_html(
+                ext, cache_dir=cache_dir, refresh=refresh, delay=delay
+            )
+            if meta.name not in seen_names:
+                seen_names.add(meta.name)
+                resolved.append((meta, path))
+    return resolved
 
 
 def _clean_inline_text(raw: str) -> str:
@@ -991,10 +1132,20 @@ def _build_cli() -> argparse.ArgumentParser:
         help="Audit all 27 statutes (법률, 시행령, 시행규칙) for the 9 core Korean tax laws.",
     )
     group.add_argument(
+        "--full-3tier",
+        action="store_true",
+        help="Audit all 35 tax laws' existing 3-tier statutes plus 14 external ministry statutes.",
+    )
+    group.add_argument(
         "--laws",
         nargs="+",
         metavar="LAW_NAME",
         help="Specific statute names to fetch and audit.",
+    )
+    parser.add_argument(
+        "--no-external",
+        action="store_true",
+        help="When using --full-3tier, exclude the 14 external ministry statutes.",
     )
     parser.add_argument(
         "--cache-dir",
@@ -1029,7 +1180,15 @@ def _build_cli() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_cli().parse_args(argv)
-    if args.all_tax_laws:
+    if args.full_3tier:
+        resolved = resolve_full_3tier_statutes(
+            cache_dir=args.cache_dir,
+            refresh=args.refresh,
+            delay=args.delay,
+            include_external=not args.no_external,
+        )
+        law_names = tuple(meta.name for meta, _ in resolved)
+    elif args.all_tax_laws:
         law_names = KOREAN_TAX_STATUTES
     elif args.core_3tier:
         law_names = CORE_TAX_3TIER_STATUTES

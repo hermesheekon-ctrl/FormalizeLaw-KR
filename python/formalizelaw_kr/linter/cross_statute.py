@@ -28,9 +28,12 @@ from formalizelaw_kr.linter.checks import (
 from formalizelaw_kr.linter.law_go_kr import (
     CORE_TAX_3TIER_STATUTES,
     CORE_TAX_FAMILIES,
+    EXTERNAL_MINISTRY_STATUTES,
+    KOREAN_TAX_STATUTES,
     LawGoKrMetadata,
     download_statute_html,
     parse_law_go_kr_file,
+    resolve_full_3tier_statutes,
 )
 from formalizelaw_kr.linter.xml_parser import Article, Statute
 
@@ -106,18 +109,18 @@ class MultiStatuteIndex:
     def parent_law_name(statute_name: str) -> str | None:
         """Return parent `법률` name for a `시행령` or `시행규칙`, else None."""
         s = statute_name.strip()
-        if s.endswith(" 시행령"):
-            return s[: -len(" 시행령")].strip()
-        if s.endswith(" 시행규칙"):
-            return s[: -len(" 시행규칙")].strip()
+        if s.endswith("시행령"):
+            return s[: -len("시행령")].strip()
+        if s.endswith("시행규칙"):
+            return s[: -len("시행규칙")].strip()
         return None
 
     @staticmethod
     def parent_decree_name(statute_name: str) -> str | None:
         """Return parent `시행령` name for a `시행규칙`, else None."""
         s = statute_name.strip()
-        if s.endswith(" 시행규칙"):
-            base = s[: -len(" 시행규칙")].strip()
+        if s.endswith("시행규칙"):
+            base = s[: -len("시행규칙")].strip()
             return f"{base} 시행령"
         return None
 
@@ -184,7 +187,7 @@ def _resolve_same_law_target(
         resolved = index.resolve_name(candidate)
         return resolved, "same_law"
     if kind == "영":
-        if last_quoted_statute and last_quoted_statute.endswith(" 시행령"):
+        if last_quoted_statute and last_quoted_statute.endswith("시행령"):
             return index.resolve_name(last_quoted_statute), "same_law"
         if last_quoted_statute:
             cand = index.resolve_name(f"{last_quoted_statute} 시행령")
@@ -195,7 +198,7 @@ def _resolve_same_law_target(
             return index.resolve_name(parent_decree), "rule_to_decree"
         return None, "unknown"
     if kind == "규칙":
-        if last_quoted_statute and last_quoted_statute.endswith(" 시행규칙"):
+        if last_quoted_statute and last_quoted_statute.endswith("시행규칙"):
             return index.resolve_name(last_quoted_statute), "same_law"
         return None, "unknown"
     return None, "unknown"
@@ -217,6 +220,8 @@ def _classify_external_marker(
         if raw_title.startswith("구 "):
             return "HISTORICAL", None, "historical", last_quoted_statute
         resolved = index.resolve_name(raw_title)
+        if resolved is None and raw_title in local_aliases:
+            resolved = index.resolve_name(local_aliases[raw_title])
         if resolved is None:
             return "UNKNOWN_EXTERNAL", None, "unindexed_quoted", raw_title
         if resolved == source_name:
@@ -245,11 +250,11 @@ def _classify_external_marker(
                 return "SELF", None, "self_alias", last_quoted_statute
             pat = (
                 "decree_to_law"
-                if source_name.endswith(" 시행령")
+                if source_name.endswith("시행령")
                 and aliased == index.parent_law_name(source_name)
                 else (
                     "rule_to_law"
-                    if source_name.endswith(" 시행규칙")
+                    if source_name.endswith("시행규칙")
                     and aliased == index.parent_law_name(source_name)
                     else "alias_law"
                 )
@@ -261,7 +266,7 @@ def _classify_external_marker(
             if resolved:
                 pat = (
                     "decree_to_law"
-                    if source_name.endswith(" 시행령")
+                    if source_name.endswith("시행령")
                     else "rule_to_law"
                 )
                 return "STATUTE", resolved, pat, last_quoted_statute
@@ -276,7 +281,7 @@ def _classify_external_marker(
                 return "SELF", None, "self_alias", last_quoted_statute
             pat = (
                 "rule_to_decree"
-                if source_name.endswith(" 시행규칙")
+                if source_name.endswith("시행규칙")
                 and aliased == index.parent_decree_name(source_name)
                 else "alias_decree"
             )
@@ -299,7 +304,14 @@ def _classify_external_marker(
 
     unq = _RE_UNQUOTED_NAMED_STATUTE.match(tok)
     if unq:
-        resolved = index.resolve_name(unq.group(1))
+        raw_unq = unq.group(1)
+        resolved = index.resolve_name(raw_unq)
+        if resolved is None and raw_unq in local_aliases:
+            resolved = index.resolve_name(local_aliases[raw_unq])
+            if resolved is not None:
+                if resolved == source_name:
+                    return "SELF", None, "self_alias", last_quoted_statute
+                return "STATUTE", resolved, "alias_named", resolved
         if resolved is None:
             return "UNKNOWN_EXTERNAL", None, "unindexed_named", last_quoted_statute
         if resolved == source_name:
@@ -566,10 +578,50 @@ def load_cached_statutes(
     return loaded
 
 
+def load_full_3tier_statutes(
+    cache_dir: Path,
+    refresh: bool = False,
+    delay: float = 0.25,
+    include_external: bool = True,
+) -> list[tuple[Statute, LawGoKrMetadata]]:
+    """Load all 35 tax laws' existing 3-tier statutes plus optional external ministry statutes."""
+    resolved = resolve_full_3tier_statutes(
+        tax_laws=KOREAN_TAX_STATUTES,
+        external_laws=EXTERNAL_MINISTRY_STATUTES,
+        cache_dir=cache_dir,
+        refresh=refresh,
+        delay=delay,
+        include_external=include_external,
+    )
+    loaded: list[tuple[Statute, LawGoKrMetadata]] = []
+    for meta, html_path in resolved:
+        st = parse_law_go_kr_file(
+            html_path, law_name=meta.name, effective_date=meta.ef_yd
+        )
+        loaded.append((st, meta))
+    return loaded
+
+
 def _build_cli() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="formalizelaw_kr.linter.cross_statute",
-        description="Audit cross-statute and 3-tier hierarchy references across Korea's 9 core tax law families.",
+        description="Audit cross-statute and 3-tier hierarchy references across Korean tax and external statutes.",
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--core-3tier",
+        action="store_true",
+        help="Audit the 27 statutes (법률, 시행령, 시행규칙) for the 9 core Korean tax laws (default).",
+    )
+    mode.add_argument(
+        "--full-3tier",
+        action="store_true",
+        help="Audit all 35 tax laws' existing 3-tier statutes plus 14 external ministry statutes.",
+    )
+    parser.add_argument(
+        "--no-external",
+        action="store_true",
+        help="When using --full-3tier, exclude the 14 external ministry statutes.",
     )
     parser.add_argument(
         "--cache-dir",
@@ -589,6 +641,12 @@ def _build_cli() -> argparse.ArgumentParser:
         help="Re-download HTML from law.go.kr even if cached.",
     )
     parser.add_argument(
+        "--delay",
+        type=float,
+        default=0.25,
+        help="Polite delay in seconds between HTTP requests.",
+    )
+    parser.add_argument(
         "--articles-only",
         action="store_true",
         help="Check article-level cross-references only (skip paragraph/subparagraph sub-units).",
@@ -603,11 +661,22 @@ def _build_cli() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_cli().parse_args(argv)
-    loaded = load_cached_statutes(
-        CORE_TAX_3TIER_STATUTES,
-        cache_dir=args.cache_dir,
-        refresh=args.refresh,
-    )
+    if args.full_3tier:
+        loaded = load_full_3tier_statutes(
+            cache_dir=args.cache_dir,
+            refresh=args.refresh,
+            delay=args.delay,
+            include_external=not args.no_external,
+        )
+        families = list(KOREAN_TAX_STATUTES)
+    else:
+        loaded = load_cached_statutes(
+            CORE_TAX_3TIER_STATUTES,
+            cache_dir=args.cache_dir,
+            refresh=args.refresh,
+            delay=args.delay,
+        )
+        families = list(CORE_TAX_FAMILIES)
     report = run_cross_statute_audit(
         loaded,
         reference_date=args.ref_date,
@@ -624,7 +693,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.json:
         payload = {
             "reference_date": report.reference_date.isoformat(),
-            "families": list(CORE_TAX_FAMILIES),
+            "families": families,
             "statutes_scanned": len(report.entries),
             "articles_scanned": total_articles,
             "repealed_articles": total_repealed,
