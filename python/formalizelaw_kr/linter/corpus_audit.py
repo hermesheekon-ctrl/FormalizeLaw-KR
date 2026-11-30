@@ -432,7 +432,8 @@ def generate_corpus_audit_certificate(
             f"def refDate : Nat := {ref_yyyymmdd}",
             "",
         ]
-        if not findings:
+        cert_findings = [f for f in findings if f.code != "DRAFTING_TYPO"]
+        if not cert_findings:
             sec_lines.extend(
                 [
                     "theorem clean_no_duplicate_articles :",
@@ -442,7 +443,7 @@ def generate_corpus_audit_certificate(
                 ]
             )
         else:
-            for idx, finding in enumerate(findings):
+            for idx, finding in enumerate(cert_findings):
                 sec_lines.extend(_finding_theorem_lines(idx, finding))
                 sec_lines.append("")
         sec_lines.append(f"end {sub_ns}")

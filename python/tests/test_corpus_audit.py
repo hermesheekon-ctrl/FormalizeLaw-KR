@@ -199,3 +199,53 @@ def test_corpus_audit_cli_json(tmp_path: Path, capsys: object) -> None:
     assert payload["articles_scanned"] == 2
     assert payload["total_findings"] == 1
     assert payload["findings_by_code"] == {"BROKEN_JUNYONG": 1}
+
+
+def test_corpus_audit_drafting_typos_without_false_dead_refs(tmp_path: Path) -> None:
+    _create_sample_corpus_statute(
+        tmp_path,
+        year="2005",
+        folder_name="자유무역협정관세법",
+        title="자유무역협정(FTA)관세법",
+        articles={
+            "art-0001.md": "제1조(목적) 목적.\n",
+            "art-0009.md": (
+                "제9조(협정관세 사후적용의 신청)\n"
+                "② 다음 각 호와 같다.\n"
+                "1. 수입자가 「관세법」 제87조에 따라 품목분류가 변경되어 "
+                "같은 제38조의3제1항 전단에 따라 수정신고를 하는 경우\n"
+            ),
+        },
+    )
+    _create_sample_corpus_statute(
+        tmp_path,
+        year="2010",
+        folder_name="지방세기본법",
+        title="지방세기본법",
+        articles={
+            "art-0001.md": "제1조(목적) 목적.\n",
+            "art-0096.md": (
+                "제96조(결정 등)\n"
+                "⑧ 이의신청의 대상이 되는 처분이 「지방세법」 제91조, 제103조, "
+                "103조의19, 103조의34, 103조의41 및 제103조의47에 따른 지방소득세의 "
+                "과세표준 산정에 관한 사항인 경우에는 의견을 조회할 수 있다.\n"
+            ),
+        },
+    )
+
+    results = audit_corpus(tmp_path, reference_date=datetime.date(2026, 11, 30), tax_only=True)
+    by_name = {r.statute.name: r.findings for r in results}
+
+    fta_findings = by_name["자유무역협정(FTA)관세법"]
+    assert all(f.code == "DRAFTING_TYPO" for f in fta_findings)
+    assert len(fta_findings) == 1
+    assert fta_findings[0].location == "제9조제2항제1호"
+    assert fta_findings[0].target_ref == "제38조의3제1항"
+
+    ltb_findings = by_name["지방세기본법"]
+    assert all(f.code == "DRAFTING_TYPO" for f in ltb_findings)
+    assert [f.target_ref for f in ltb_findings] == [
+        "제103조의19",
+        "제103조의34",
+        "제103조의41",
+    ]

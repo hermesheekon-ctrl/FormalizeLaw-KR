@@ -16,6 +16,7 @@ import pytest
 from formalizelaw_kr.linter import (
     check_broken_junyong,
     check_dead_references,
+    check_drafting_typos,
     check_duplicate_designations,
     check_expired_sunset_refs,
     check_unclosed_parens,
@@ -357,3 +358,45 @@ def test_clean_certificate_generation_compiles() -> None:
         assert compile_proc.returncode == 0, (
             f"Lean check failed:\n{compile_proc.stdout}\n{compile_proc.stderr}"
         )
+
+
+def test_drafting_typo_patterns_and_zero_false_dead_ref() -> None:
+    xml = _wrap_xml(
+        """
+        <조문단위>
+          <조문번호>1</조문번호>
+          <조문내용>제1조(목적) 목적.</조문내용>
+        </조문단위>
+        <조문단위>
+          <조문번호>9</조문번호>
+          <조문내용>제9조(사후적용) 「관세법」 제87조에 따라 품목분류가 변경되어 같은 제38조의3제1항 전단에 따라 수정신고한다.</조문내용>
+        </조문단위>
+        <조문단위>
+          <조문번호>96</조문번호>
+          <조문내용>제96조(결정) 「지방세법」 제91조, 제103조, 103조의19, 103조의34, 103조의41 및 제103조의47에 따른 과세표준과 제1조부터 1조까지가 아닌 1조합원입주권과 제1조를 본다.</조문내용>
+        </조문단위>
+        """
+    )
+    statute = parse_statute_xml(xml)
+    dead = check_dead_references(statute)
+    assert dead == []
+
+    typos = check_drafting_typos(statute)
+    assert [(t.code, t.location, t.target_ref, t.detail["pattern"]) for t in typos] == [
+        ("DRAFTING_TYPO", "제9조", "제38조의3제1항", "missing_law_word"),
+        ("DRAFTING_TYPO", "제96조", "제103조의19", "missing_article_prefix"),
+        ("DRAFTING_TYPO", "제96조", "제103조의34", "missing_article_prefix"),
+        ("DRAFTING_TYPO", "제96조", "제103조의41", "missing_article_prefix"),
+        ("DRAFTING_TYPO", "제96조", "제1조", "missing_article_prefix"),
+    ]
+    assert typos[0].detail["suggested"] == "같은 법 제38조의3제1항"
+
+    # Lean certificate generation skips stylistic DRAFTING_TYPO warnings without raising.
+    cert_text = generate_lean_certificate(
+        statute=statute,
+        findings=lint_statute(statute, reference_date=datetime.date(2026, 11, 30)),
+        reference_date=datetime.date(2026, 11, 30),
+        module_name="FormalizeLawKR.Linter.DraftingTypoTestCert",
+    )
+    assert "theorem clean_no_duplicate_articles" in cert_text
+    assert "sorry" not in cert_text

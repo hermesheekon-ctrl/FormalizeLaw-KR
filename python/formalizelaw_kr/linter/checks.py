@@ -56,6 +56,15 @@ _RE_JUNYONG_LHS_CLAUSE = re.compile(
 _RE_EXTERNAL_JUNYONG = re.compile(
     r"(?:「[^」]+」|『[^』]+』|같은\s*법|(?!이\s*법)[가-힣]{2,}(?:법|령|규칙|규정|조례))[^.\n]*준용"
 )
+_RE_MISSING_LAW_WORD_PREFIX = re.compile(r"(?<![가-힣])같은\s*$")
+_RE_MISSING_LAW_WORD = re.compile(
+    r"(?<![가-힣])같은\s+(제\d+조(?:의\s*\d+)?(?:제\d+항)?(?:제\d+호(?:의\s*\d+)?)?)"
+)
+_RE_ENUM_ARTICLE_ITEM = re.compile(
+    r"(제)?(\d+조(?:의\s*\d+)?(?:제\d+항)?(?:제\d+호(?:의\s*\d+)?)?)"
+    r"(?=$|[\s,ㆍ()\[\]의에부터까지및또는와과이나제])"
+)
+_RE_ENUM_CONNECTOR = re.compile(r"^[\s,ㆍ및또는와과부터까지()]*$")
 _RE_LINE_SUBITEM = re.compile(r"(?m)^\s*(?:\d+(?:의\d+)?|[가-힣])\)")
 _RE_INLINE_SUBITEM_BOUND = re.compile(
     r"(?:(?<=[가-힣]목)\s*\d+(?:의\d+)?\)"
@@ -168,6 +177,12 @@ def _is_pure_chain_gap(gap: str, from_external: bool = False) -> bool:
         g = re.sub(r"^[^(]{0,120}(?:포함한다|제외한다|한정한다|해당한다|말한다)\)", "", g)
         # Parallel external citations sharing a preposition (e.g. `제8조에 따른 종합계획 및 제9조`)
         g = re.sub(r"에\s*따른\s*[가-힣]{2,12}\s*(?=(?:및|또는|와|과|,))", "", g)
+        # Unprefixed enumerated external articles where "제" was dropped (e.g. `103조의19, 103조의34`)
+        g = re.sub(
+            r"(?<![가-힣\d])\d+조(?:의\s*\d+)?(?=$|[\s,ㆍ()\[\]의에부터까지및또는와과이나제])",
+            "",
+            g,
+        )
     g = re.sub(r"제\d+(?:편|장|절|관|항|호)(?:의\s*\d+)?", "", g)
     g = re.sub(r"(?:[가-힣]목|\d+의\d+|\d+\))", "", g)
     return bool(
@@ -199,6 +214,8 @@ def _is_external_citation(text: str, start: int) -> bool:
     prefix = text[:start]
     if re.search(r"이\s*법\s*$", prefix):
         return False
+    if _RE_MISSING_LAW_WORD_PREFIX.search(prefix):
+        return True
     return bool(_RE_EXTERNAL_PREFIX.search(prefix))
 
 
@@ -249,6 +266,7 @@ def _iter_internal_citations(
                 in_external_scope = False
 
         if in_external_scope or _is_external_citation(text, m.start()):
+            in_external_scope = True
             continue
 
         art_key, para_no, sub_no, full_ref = _format_citation_parts(m)
@@ -586,10 +604,91 @@ def check_broken_junyong(statute: Statute) -> list[Finding]:
     return findings
 
 
+def check_drafting_typos(statute: Statute) -> list[Finding]:
+    """Check for minor statutory drafting typos (missing '법' after '같은', or dropped '제' in article lists)."""
+    findings: list[Finding] = []
+
+    for art in statute.articles:
+        if art.is_repealed:
+            continue
+        for loc, text in art.all_texts():
+            offset = _scan_offset_for_article_text(loc, art.key, text)
+            quoted_spans = [
+                (m.start(), m.end()) for m in _RE_QUOTED_LAW_TITLE.finditer(text)
+            ]
+
+            for m in _RE_MISSING_LAW_WORD.finditer(text, offset):
+                if _inside_any_span(m.start(), m.end(), quoted_spans):
+                    continue
+                cit_match = _RE_INTERNAL_REF.match(m.group(1))
+                if cit_match is None:
+                    continue
+                _, _, _, full_ref = _format_citation_parts(cit_match)
+                findings.append(
+                    Finding(
+                        code="DRAFTING_TYPO",
+                        location=loc,
+                        message=(
+                            f"Drafting typo at {loc}: missing '법' in '{m.group(0)}' "
+                            f"(intended '같은 법 {m.group(1)}')."
+                        ),
+                        target_ref=full_ref,
+                        detail={
+                            "pattern": "missing_law_word",
+                            "matched": m.group(0),
+                            "suggested": f"같은 법 {m.group(1)}",
+                        },
+                    )
+                )
+
+            in_enum = False
+            prev_end = offset
+            for m in _RE_ENUM_ARTICLE_ITEM.finditer(text, offset):
+                if _inside_any_span(m.start(), m.end(), quoted_spans):
+                    continue
+                has_je = m.group(1) is not None
+                if not has_je and m.start() > 0:
+                    prev_ch = text[m.start() - 1]
+                    if prev_ch.isdigit() or ("가" <= prev_ch <= "힣"):
+                        continue
+                gap = text[prev_end : m.start()]
+                prev_end = m.end()
+                if has_je:
+                    in_enum = True
+                    continue
+                if (
+                    in_enum
+                    and _RE_ENUM_CONNECTOR.match(gap)
+                    and any(conn in gap for conn in (",", "ㆍ", "및", "또는", "와", "과", "부터"))
+                ):
+                    raw_item = re.sub(r"\s+", "", m.group(2))
+                    suggested = f"제{raw_item}"
+                    findings.append(
+                        Finding(
+                            code="DRAFTING_TYPO",
+                            location=loc,
+                            message=(
+                                f"Drafting typo at {loc}: missing '제' prefix on '{m.group(2)}' "
+                                f"in enumerated article list (intended '{suggested}')."
+                            ),
+                            target_ref=suggested,
+                            detail={
+                                "pattern": "missing_article_prefix",
+                                "matched": m.group(2),
+                                "suggested": suggested,
+                            },
+                        )
+                    )
+                else:
+                    in_enum = False
+
+    return findings
+
+
 def lint_statute(
     statute: Statute, reference_date: datetime.date | None = None
 ) -> list[Finding]:
-    """Run all 5 static lint checks on a parsed `Statute`."""
+    """Run all static lint checks on a parsed `Statute`."""
     ref_date = reference_date or datetime.date.today()
     findings: list[Finding] = []
     findings.extend(check_dead_references(statute))
@@ -597,4 +696,5 @@ def lint_statute(
     findings.extend(check_duplicate_designations(statute))
     findings.extend(check_expired_sunset_refs(statute, reference_date=ref_date))
     findings.extend(check_broken_junyong(statute))
+    findings.extend(check_drafting_typos(statute))
     return findings

@@ -207,7 +207,8 @@ def generate_lean_certificate(
         ]
     )
 
-    if not findings:
+    cert_findings = [f for f in findings if f.code != "DRAFTING_TYPO"]
+    if not cert_findings:
         lines.extend(
             [
                 "/-- No duplicate article designations exist in the parsed statute. -/",
@@ -218,7 +219,7 @@ def generate_lean_certificate(
             ]
         )
     else:
-        for i, finding in enumerate(findings):
+        for i, finding in enumerate(cert_findings):
             lines.extend(_finding_theorem_lines(i, finding))
             lines.append("")
 
