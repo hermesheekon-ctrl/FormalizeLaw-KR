@@ -18,17 +18,23 @@ from formalizelaw_kr.diff_test import (
 from formalizelaw_kr.diff_test.harness import MODULES, main as harness_main
 
 
-def test_differential_1000_cases_match_lean_evaluator() -> None:
-    """Run 1,000 deterministic cases (250 per module) against the Lean 4 evaluator."""
-    cases = generate_cases(total_cases=1000, seed=20261130)
-    assert len(cases) == 1000
+def test_differential_2000_cases_match_lean_evaluator() -> None:
+    """Run 2,000 deterministic cases evenly across all 14 modules against Lean 4."""
+    cases = generate_cases(total_cases=2000, seed=20261130)
+    assert len(cases) == 2000
 
     counts = Counter(c.module for c in cases)
-    assert dict(counts) == {mod: 250 for mod in MODULES}
+    assert set(counts.keys()) == set(MODULES)
+    base, rem = divmod(2000, len(MODULES))
+    expected_counts = {
+        mod: base + (1 if idx < rem else 0)
+        for idx, mod in enumerate(MODULES)
+    }
+    assert dict(counts) == expected_counts
 
     report: DiffReport = run_diff_test(cases=cases)
-    assert report.total == 1000
-    assert report.matched == 1000
+    assert report.total == 2000
+    assert report.matched == 2000
     assert report.mismatches == []
 
 
@@ -102,6 +108,67 @@ def test_bug_injection_dropping_12eok_threshold_is_caught(
     assert report.total == 100
     assert len(report.mismatches) > 0
     assert any(m.module == "CAPGAINS" for m in report.mismatches)
+
+
+def test_bug_injection_new_modules_are_caught(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Deliberate bugs in newly formalized modules (CIT, CRET, PENALTY, CAPMKTS) are caught."""
+    orig_cit = reference.compute_cit
+    orig_cret = reference.compute_cret_tax
+    orig_penalty = reference.compute_net_penalty
+    orig_tender = reference.requires_mandatory_tender_offer
+
+    def bugged_cit(income: int, loss_carryforward: int, is_sme: bool) -> reference.CitResult:
+        # Bug: treat all corporations as SMEs (100% loss carryforward limit)
+        return orig_cit(income=income, loss_carryforward=loss_carryforward, is_sme=True)
+
+    def bugged_cret(
+        official_price: int,
+        is_single_home: bool,
+        fmv_ratio_pct: int,
+        is_3_or_more: bool,
+        age: int,
+        hold_yrs: int,
+        prior_tax: int,
+    ) -> int:
+        # Bug: omit 150% burden cap
+        return orig_cret(
+            official_price=official_price,
+            is_single_home=is_single_home,
+            fmv_ratio_pct=fmv_ratio_pct,
+            is_3_or_more=is_3_or_more,
+            age=age,
+            hold_yrs=hold_yrs,
+            prior_tax=0,
+        )
+
+    def bugged_penalty(
+        unreported_tax: int,
+        is_non_filing: bool,
+        is_fraud: bool,
+        months_late: int,
+    ) -> int:
+        # Bug: treat fraudulent filings as non-fraudulent
+        return orig_penalty(
+            unreported_tax=unreported_tax,
+            is_non_filing=is_non_filing,
+            is_fraud=False,
+            months_late=months_late,
+        )
+
+    def bugged_tender(off_market: bool, months: int, counterparties: int, bps: int) -> int:
+        # Bug: omit on-market exemption
+        return orig_tender(off_market=True, months=months, counterparties=counterparties, bps=bps)
+
+    monkeypatch.setattr(reference, "compute_cit", bugged_cit)
+    monkeypatch.setattr(reference, "compute_cret_tax", bugged_cret)
+    monkeypatch.setattr(reference, "compute_net_penalty", bugged_penalty)
+    monkeypatch.setattr(reference, "requires_mandatory_tender_offer", bugged_tender)
+
+    report = run_diff_test(total_cases=280, seed=20261130)
+    mismatched_modules = {m.module for m in report.mismatches}
+    assert {"CIT", "CRET", "PENALTY", "CAPMKTS_TENDER"}.issubset(mismatched_modules)
 
 
 def test_lean_batch_rejects_malformed_input() -> None:

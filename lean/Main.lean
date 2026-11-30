@@ -3,6 +3,13 @@ import FormalizeLawKR
 open FormalizeLawKR.Tax.IncomeTax
 open FormalizeLawKR.Tax.CapitalGains
 open FormalizeLawKR.Tax.STCL
+open FormalizeLawKR.Tax.Inheritance
+open FormalizeLawKR.Tax.VAT
+open FormalizeLawKR.Tax.CorporateTax
+open FormalizeLawKR.Tax.PropertyTax
+open FormalizeLawKR.Tax.BasicTax
+open FormalizeLawKR.Tax.International
+open FormalizeLawKR.CapitalMarkets
 
 private def parseBool01 (s : String) : Except String Bool :=
   match s with
@@ -73,6 +80,92 @@ private def evalTokens : List String → Except String String
         amtSubjectCredit := credit }
     let res := applyMinimumTax inp
     return s!"{res.taxAfterAmt},{res.appliedCredit},{res.disallowedCarryforward}"
+  | ["MIXEDUSE", saleS, acqS, resAreaS, commAreaS, oneHS] => do
+    let sale ← parseNatArg "sale" saleS
+    let acq ← parseNatArg "acq" acqS
+    let resArea ← parseNatArg "resArea" resAreaS
+    let commArea ← parseNatArg "commArea" commAreaS
+    let oneHouse ← parseBool01 oneHS
+    let inp : MixedUseInput :=
+      { salePrice := sale
+        acquisitionCost := acq
+        residentialArea := resArea
+        commercialArea := commArea
+        isOneHouseExemptEligible := oneHouse }
+    return toString (mixedUseTaxableGain inp)
+  | ["INHERITANCE", netEstateS, priorGiftS, priorTaxS, dedS] => do
+    let netEstate ← parseNatArg "netEstate" netEstateS
+    let priorGift ← parseNatArg "priorGift" priorGiftS
+    let priorTax ← parseNatArg "priorTax" priorTaxS
+    let deductions ← parseNatArg "deductions" dedS
+    let inp : InheritanceInput :=
+      { netEstate := netEstate
+        priorGiftWithin10Yrs := priorGift
+        priorGiftTaxPaid := priorTax
+        deductions := deductions }
+    let res := computeInheritanceTax inp
+    return s!"{res.finalTax},{res.appliedCredit}"
+  | ["VAT_COMMON", commonInputS, taxableS, exemptS] => do
+    let commonInput ← parseNatArg "commonInputTax" commonInputS
+    let taxable ← parseNatArg "taxableSupply" taxableS
+    let exempt ← parseNatArg "exemptSupply" exemptS
+    let inp : CommonInputTaxInput :=
+      { commonInputTax := commonInput
+        taxableSupply := taxable
+        exemptSupply := exempt
+        commonSupplyTotal := taxable + exempt }
+    return toString (nonDeductibleInputTax inp)
+  | ["VAT_SIMPLE", annualSupplyS, vaRatePctS] => do
+    let annualSupply ← parseNatArg "annualSupply" annualSupplyS
+    let vaRatePct ← parseNatArg "vaRatePct" vaRatePctS
+    return toString (simplifiedVatPayable annualSupply vaRatePct)
+  | ["CIT", incomeS, lossS, isSmeS] => do
+    let income ← parseNatArg "income" incomeS
+    let lossCarryforward ← parseNatArg "lossCarryforward" lossS
+    let isSme ← parseBool01 isSmeS
+    let taxBase := citTaxBaseAfterLoss income lossCarryforward isSme
+    let citTax := citProgressive taxBase
+    return s!"{taxBase},{citTax}"
+  | ["CRET", officialPriceS, isSingleHomeS, fmvRatioPctS, is3OrMoreS, ageS, holdYrsS, priorTaxS] => do
+    let officialPrice ← parseNatArg "officialPrice" officialPriceS
+    let isSingleHome ← parseBool01 isSingleHomeS
+    let fmvRatioPct ← parseNatArg "fmvRatioPct" fmvRatioPctS
+    let is3OrMore ← parseBool01 is3OrMoreS
+    let age ← parseNatArg "age" ageS
+    let holdYrs ← parseNatArg "holdYrs" holdYrsS
+    let priorTax ← parseNatArg "priorTax" priorTaxS
+    let taxBase := cretTaxBase officialPrice isSingleHome fmvRatioPct
+    let calcTax := cretCalculatedTax taxBase (if is3OrMore then 3 else 1)
+    let afterCredits := applyCredits calcTax isSingleHome age holdYrs
+    let finalCretTax := applyBurdenCap afterCredits priorTax
+    return toString finalCretTax
+  | ["PENALTY", unreportedTaxS, isNonFilingS, isFraudS, monthsLateS] => do
+    let unreportedTax ← parseNatArg "unreportedTax" unreportedTaxS
+    let isNonFiling ← parseBool01 isNonFilingS
+    let isFraud ← parseBool01 isFraudS
+    let monthsLate ← parseNatArg "monthsLate" monthsLateS
+    let kind : PenaltyKind := if isNonFiling then .nonFiling else .underReporting
+    return toString (netPenalty kind isFraud monthsLate unreportedTax)
+  | ["THINCAP", totalInterestS, debtS, equityS, isFinancialS] => do
+    let totalInterest ← parseNatArg "totalInterest" totalInterestS
+    let debt ← parseNatArg "debt" debtS
+    let equity ← parseNatArg "equity" equityS
+    let isFinancial ← parseBool01 isFinancialS
+    return toString (nonDeductibleInterest totalInterest debt equity isFinancial)
+  | ["CAPMKTS_5PCT", holdingBpsS] => do
+    let holdingBps ← parseNatArg "holdingBps" holdingBpsS
+    return if requiresInitial5PctReport holdingBps then "1" else "0"
+  | ["CAPMKTS_TENDER", offMarketS, monthsS, counterpartiesS, bpsS] => do
+    let offMarket ← parseBool01 offMarketS
+    let months ← parseNatArg "months" monthsS
+    let counterparties ← parseNatArg "counterparties" counterpartiesS
+    let bps ← parseNatArg "bps" bpsS
+    let acq : OffMarketAcquisition :=
+      { offMarket := offMarket
+        periodMonths := months
+        counterpartyCount := counterparties
+        resultingCombinedBps := bps }
+    return if requiresMandatoryTenderOffer acq then "1" else "0"
   | cmd :: rest =>
     .error s!"malformed command '{cmd}' with {rest.length} argument(s)"
   | [] =>

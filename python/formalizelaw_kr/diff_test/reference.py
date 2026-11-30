@@ -254,3 +254,247 @@ def apply_minimum_tax(
         applied_credit=applied_credit,
         disallowed_carryforward=disallowed_carryforward,
     )
+
+
+def mixed_use_taxable_gain(
+    sale_price: int,
+    acquisition_cost: int,
+    residential_area: int,
+    commercial_area: int,
+    is_one_house_exempt_eligible: bool,
+) -> int:
+    """Income Tax Act Enforcement Decree Art. 154(3)/156(2)/160(1) mixed-use building gain."""
+    high_value_threshold = 1_200_000_000
+    total_area = residential_area + commercial_area
+    total_gain = _nat_sub(sale_price, acquisition_cost)
+
+    if not is_one_house_exempt_eligible:
+        return total_gain
+    if sale_price <= high_value_threshold and residential_area > commercial_area:
+        return 0
+    if total_area <= 0:
+        return 0
+
+    res_sale = sale_price * residential_area // total_area
+    res_gain = total_gain * residential_area // total_area
+    comm_gain = total_gain * commercial_area // total_area
+    res_taxable = (
+        res_gain * (res_sale - high_value_threshold) // res_sale
+        if res_sale > high_value_threshold
+        else 0
+    )
+    return res_taxable + comm_gain
+
+
+def ih_tax_progressive(base: int) -> int:
+    """Inheritance and Gift Tax Act Art. 26 progressive tax schedule."""
+    if base <= 0:
+        return 0
+    if base <= 100_000_000:
+        return base * 10 // 100
+    if base <= 500_000_000:
+        return 10_000_000 + (base - 100_000_000) * 20 // 100
+    if base <= 1_000_000_000:
+        return 90_000_000 + (base - 500_000_000) * 30 // 100
+    if base <= 3_000_000_000:
+        return 240_000_000 + (base - 1_000_000_000) * 40 // 100
+    return 1_040_000_000 + (base - 3_000_000_000) * 50 // 100
+
+
+class InheritanceResult(NamedTuple):
+    """Inheritance tax with 10-year gift aggregation result tuple."""
+
+    final_tax: int
+    applied_credit: int
+
+
+def compute_inheritance_tax(
+    net_estate: int,
+    prior_gift_within_10yrs: int,
+    prior_gift_tax_paid: int,
+    deductions: int,
+) -> InheritanceResult:
+    """Inheritance and Gift Tax Act Art. 13/26/28 tax & prior-gift credit."""
+    agg_estate = net_estate + prior_gift_within_10yrs
+    agg_base = _nat_sub(agg_estate, deductions)
+    gross = ih_tax_progressive(agg_base)
+    credit_cap = (gross * prior_gift_within_10yrs // agg_estate) if agg_estate > 0 else 0
+    applied_credit = min(prior_gift_tax_paid, credit_cap)
+    final_tax = truncate10(_nat_sub(gross, applied_credit))
+    return InheritanceResult(final_tax=final_tax, applied_credit=applied_credit)
+
+
+def non_deductible_input_tax(
+    common_input_tax: int,
+    taxable_supply: int,
+    exempt_supply: int,
+) -> int:
+    """VAT Act Art. 40 & Enforcement Decree Art. 81 common input tax proration."""
+    total_supply = taxable_supply + exempt_supply
+    if total_supply == 0:
+        return 0
+    if exempt_supply * 100 < total_supply * 5 and common_input_tax < 5_000_000:
+        return 0
+    if common_input_tax < 50_000:
+        return 0
+    return common_input_tax * exempt_supply // total_supply
+
+
+def simplified_vat_payable(annual_supply: int, value_added_rate_pct: int) -> int:
+    """VAT Act Art. 63(2) & Art. 69(1) simplified taxpayer VAT payable."""
+    if annual_supply < 48_000_000:
+        return 0
+    return truncate10(annual_supply * value_added_rate_pct * 10 // 10_000)
+
+
+class CitResult(NamedTuple):
+    """Corporate Income Tax base and calculated tax result tuple."""
+
+    tax_base: int
+    cit_tax: int
+
+
+def cit_progressive(base: int) -> int:
+    """Corporate Tax Act Art. 55(1)(1) 4-tier progressive schedule (2026)."""
+    if base <= 0:
+        return 0
+    if base <= 200_000_000:
+        return base * 10 // 100
+    if base <= 20_000_000_000:
+        return 20_000_000 + (base - 200_000_000) * 20 // 100
+    if base <= 300_000_000_000:
+        return 3_980_000_000 + (base - 20_000_000_000) * 22 // 100
+    return 65_580_000_000 + (base - 300_000_000_000) * 25 // 100
+
+
+def compute_cit(income: int, loss_carryforward: int, is_sme: bool) -> CitResult:
+    """Corporate Tax Act Art. 13(1)(1) loss carryforward & Art. 55 tax."""
+    limit = income if is_sme else (income * 80 // 100)
+    allowed_loss = min(loss_carryforward, limit)
+    tax_base = _nat_sub(income, allowed_loss)
+    return CitResult(tax_base=tax_base, cit_tax=cit_progressive(tax_base))
+
+
+_CRET_BRACKETS_2_OR_LESS: tuple[tuple[int, int, int, int], ...] = (
+    (300_000_000, 0, 0, 5),
+    (600_000_000, 300_000_000, 1_500_000, 7),
+    (1_200_000_000, 600_000_000, 3_600_000, 10),
+    (2_500_000_000, 1_200_000_000, 9_600_000, 13),
+    (5_000_000_000, 2_500_000_000, 26_500_000, 15),
+    (9_400_000_000, 5_000_000_000, 64_000_000, 20),
+)
+
+_CRET_BRACKETS_3_OR_MORE: tuple[tuple[int, int, int, int], ...] = (
+    (300_000_000, 0, 0, 5),
+    (600_000_000, 300_000_000, 1_500_000, 7),
+    (1_200_000_000, 600_000_000, 3_600_000, 10),
+    (2_500_000_000, 1_200_000_000, 9_600_000, 20),
+    (5_000_000_000, 2_500_000_000, 35_600_000, 30),
+    (9_400_000_000, 5_000_000_000, 110_600_000, 40),
+)
+
+
+def _cret_progressive(tax_base: int, is_3_or_more: bool) -> int:
+    brackets = _CRET_BRACKETS_3_OR_MORE if is_3_or_more else _CRET_BRACKETS_2_OR_LESS
+    for upper, lower, base_tax, rate_per_mille in brackets:
+        if tax_base <= upper:
+            return base_tax + (tax_base - lower) * rate_per_mille // 1000
+    if is_3_or_more:
+        return 286_600_000 + (tax_base - 9_400_000_000) * 50 // 1000
+    return 152_000_000 + (tax_base - 9_400_000_000) * 27 // 1000
+
+
+def compute_cret_tax(
+    official_price: int,
+    is_single_home: bool,
+    fmv_ratio_pct: int,
+    is_3_or_more: bool,
+    age: int,
+    hold_yrs: int,
+    prior_tax: int,
+) -> int:
+    """Comprehensive Real Estate Tax Act Art. 8/9/10 housing tax pipeline."""
+    basic_ded = 1_200_000_000 if is_single_home else 900_000_000
+    tax_base = _nat_sub(official_price, basic_ded) * fmv_ratio_pct // 100
+    calc_tax = _cret_progressive(tax_base, is_3_or_more)
+
+    if is_single_home:
+        senior_pct = 0 if age < 60 else (20 if age < 65 else (30 if age < 70 else 40))
+        hold_pct = 0 if hold_yrs < 5 else (20 if hold_yrs < 10 else (40 if hold_yrs < 15 else 50))
+        combined_pct = min(80, senior_pct + hold_pct)
+        after_credits = _nat_sub(calc_tax, calc_tax * combined_pct // 100)
+    else:
+        after_credits = calc_tax
+
+    if prior_tax == 0:
+        return after_credits
+    return min(after_credits, prior_tax * 150 // 100)
+
+
+def compute_net_penalty(
+    unreported_tax: int,
+    is_non_filing: bool,
+    is_fraud: bool,
+    months_late: int,
+) -> int:
+    """Framework Act on National Taxes Art. 47-2/47-3/48 net penalty after reduction."""
+    rate_pct = 40 if is_fraud else (20 if is_non_filing else 10)
+    raw = unreported_tax * rate_pct // 100
+
+    if is_fraud:
+        reduction_pct = 0
+    elif is_non_filing:
+        if months_late <= 1:
+            reduction_pct = 50
+        elif months_late <= 3:
+            reduction_pct = 30
+        elif months_late <= 6:
+            reduction_pct = 20
+        else:
+            reduction_pct = 0
+    else:
+        if months_late <= 1:
+            reduction_pct = 90
+        elif months_late <= 3:
+            reduction_pct = 75
+        elif months_late <= 6:
+            reduction_pct = 50
+        elif months_late <= 12:
+            reduction_pct = 30
+        elif months_late <= 18:
+            reduction_pct = 20
+        elif months_late <= 24:
+            reduction_pct = 10
+        else:
+            reduction_pct = 0
+
+    return _nat_sub(raw, raw * reduction_pct // 100)
+
+
+def non_deductible_interest(
+    total_interest: int,
+    debt_from_foreign_controller: int,
+    equity_share: int,
+    is_financial: bool,
+) -> int:
+    """Adjustment of International Taxes Act Art. 22 thin capitalization disallowance."""
+    multiplier = 6 if is_financial else 2
+    excess_debt = _nat_sub(debt_from_foreign_controller, equity_share * multiplier)
+    if debt_from_foreign_controller == 0 or excess_debt == 0:
+        return 0
+    return total_interest * excess_debt // debt_from_foreign_controller
+
+
+def requires_initial_5pct_report(holding_bps: int) -> int:
+    """FSCMA Art. 147(1) initial 5% large shareholding reporting trigger (0 or 1)."""
+    return 1 if holding_bps >= 500 else 0
+
+
+def requires_mandatory_tender_offer(
+    off_market: bool,
+    months: int,
+    counterparties: int,
+    bps: int,
+) -> int:
+    """FSCMA Art. 133(3) & Enforcement Decree Art. 140 mandatory tender offer trigger (0 or 1)."""
+    return 1 if (off_market and months <= 6 and counterparties >= 10 and bps >= 500) else 0
