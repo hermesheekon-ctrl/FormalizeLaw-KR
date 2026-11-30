@@ -14,15 +14,14 @@
 ## 핵심 실증 결과 (Key Empirical Highlights)
 
 ### 1. 현행 세법 35개·3,347개 조문 전수 정적 감사 ([`docs/real_statute_audit.md`](docs/real_statute_audit.md))
-`lexifina/south-korea-law` 현행 법령 코퍼스(커밋 `a4b84a6f3a94939b27bc20080a3deeabceb3c9f7`, 기준일 `2026-11-30`) 내 세법·관세·지방세 **35개 법률(총 3,347개 조문)**을 전수 린팅하고, 법률 전문가 검수를 거쳐 **3계층 분류(3-Tier Classification)**로 트리아지했습니다.
+`lexifina/south-korea-law` 현행 법령 코퍼스(커밋 `a4b84a6f3a94939b27bc20080a3deeabceb3c9f7`, 기준일 `2026-11-30`) 내 세법·관세·지방세 **35개 법률(총 3,347개 조문)**을 전수 린팅하고, 국가법령정보센터(`www.law.go.kr`) 원문 대조 및 법률 전문가 검수를 거쳐 트리아지했습니다.
 
-| 분류 계층 | 건수 | 핵심 내용 | Lean 4 커널 증명 (`RealStatuteAuditCert.lean`) |
+| 분류 | 건수 | 핵심 내용 | Lean 4 커널 증명 (`RealStatuteAuditCert.lean`) |
 | --- | ---: | --- | --- |
-| **Tier 1. 확정 삭제 조항 불능참조** (`DEAD_REFERENCE`) | **3건** | 이미 `삭제`된 조문·호를 현행 조문이 계속 인용 (`조특법 제72조제2항 → 제63조의3`, `지특법 제171조제1항·제2항 → 제103조제2항제3호`) | `STCL.cert_0`, `LocalSTCL.cert_0`, `LocalSTCL.cert_1` |
-| **Tier 2. 부분 시행유예 조문 병합 현수 참조** (`DEAD_REFERENCE`) | **1건** | `소득세법 제14조제3항제8호다목 → 제21조제1항제27호` (`부칙 <법률 제17757호> 제1조제2호`가 양측 모두 `2027-01-01`로 동기화하여 **법적 충돌은 없으나**, 시행 중인 `제21조제2항`과 병합되어 현행 본문에서 부재 호 노출) | `IncomeTaxAct.cert_0` |
-| **Tier 3. 경미한 자구·표기 오기** (`DRAFTING_TYPO`) | **5건** | 실체 조문은 모두 현행 유효하며 해석 모호성 없음 (`FTA관세특례법 제9조` `"같은 제38조의3제1항"`, `지방세기본법 제96조` `"제"` 3곳 누락, `지특법 제168조` `"114조"` 1곳 누락) | *비결함 경고로 분리 (인증서 제외)* |
+| **확정 삭제 조항 불능참조** (`DEAD_REFERENCE`) | **3건** | 이미 `삭제`된 조문·호를 현행 조문이 계속 인용 (`조세특례제한법 제72조제2항 → 제63조의3`, `지방세특례제한법 제171조제1항·제2항 → 제103조제2항제3호` 2곳) | `STCL.cert_0`, `LocalSTCL.cert_0`, `LocalSTCL.cert_1` |
+| **경미한 자구·표기 오기** (`DRAFTING_TYPO`) | **5건** | 실체 조문은 모두 현행 유효하며 실질 해석 모호성 없음 (`FTA 관세특례법 제9조` 1건, `지방세기본법 제96조` 3건, `지방세특례제한법 제168조` 1건) | *비결함 경고로 분리 (인증서 제외)* |
 | **일몰기한 경과 참조** (`EXPIRED_SUNSET_REF`) | **350건 중 3건 인증** | 10년 이월공제(`조특법 제144조`)·사후관리(`제12조의3`·`제104조의25`)·기존 가입자 비과세 유지(`제91조의22` 청년도약계좌) 등 **합리적 존치**를 제외하고, 2013~2018년 만료 장기 정비 검토 대상 3건만 인증 | `STCL.cert_1` (`제7조의2`), `LocalSTCL.cert_2` (`제103조`), `LocalSTCL.cert_3` (`제109조`) |
-| **코퍼스 추출 한계** *(참고)* | 15건 | `인지세법`(5건)·`농어촌특별세법`(10건)의 이미지 표(`<img>`) 호 목록 누락 아티팩트 | *코퍼스 파싱 한계 (법령 결함 아님)* |
+| **코퍼스 추출·시점 필터링 아티팩트** *(입법 오류 아님)* | **16건** | `소득세법 제14조→제21조제1항제27호` 1건(`law.go.kr` 원문에는 `[시행일: 2027. 1. 1.]` 빨간 글씨로 정상 등재, 코퍼스 미시행 호 제외에 따른 아티팩트) + `<img>` 표 누락 15건(`인지세법` 5, `농어촌특별세법` 10) | *코퍼스 아티팩트 (인증서 제외)* |
 
 ### 2. 외부 오픈소스 한국 세금 계산기 1,050건 차분 감사 ([`docs/external_calculator_audit.md`](docs/external_calculator_audit.md))
 `UpstageAI/korean-tax-calc-mcp` (5개 스위트×150건 = 750건) 및 `pchuri/korean-capital-gains-tax-mcp` (2개 스위트×150건 = 300건)를 컴파일된 Lean 4 평가기(`formalizelaw-kr-eval --batch`)와 총 **1,050건** 교차 검증했습니다.
@@ -44,7 +43,7 @@
 ### 개별 법령 결함·자구 오기·일몰 참조 보고서 (01–06)
 | 번호 | 대상 법령·조문 | 분류 / 요약 | Lean 4 증명 (`RealStatuteAuditCert.lean`) | 상세 보고서 |
 | :---: | --- | --- | --- | --- |
-| 01 | 소득세법 제14조제3항제8호다목 | **부분 시행유예 병합 현수 참조**: 부칙으로 양측 `2027-01-01` 동기화(충돌 없음), 현행 본문에서 부재 `제21조제1항제27호` 노출 | `IncomeTaxAct.cert_0` | [`01-income-tax-art14-dead-ref-art21-27.md`](docs/findings/01-income-tax-art14-dead-ref-art21-27.md) |
+| 01 | 소득세법 제14조제3항제8호다목 | **코퍼스 시점 추출 불일치 (입법 오류 아님)**: `law.go.kr` 원문에는 `제21조제1항제27호`가 `[시행일: 2027. 1. 1.]` 빨간 글씨로 정상 등재됨; 코퍼스 미시행 호 제외 아티팩트 | *제외 (코퍼스 아티팩트)* | [`01-income-tax-art14-dead-ref-art21-27.md`](docs/findings/01-income-tax-art14-dead-ref-art21-27.md) |
 | 02 | 조세특례제한법 제72조제2항 | **확정 삭제 조문 불능참조**: 삭제된 `제63조의3` 인용 | `STCL.cert_0` | [`02-stcl-art72-repealed-art63-3.md`](docs/findings/02-stcl-art72-repealed-art63-3.md) |
 | 03 | 지방세특례제한법 제171조제1항·제2항 | **확정 삭제 호 불능참조**: 삭제된 `제103조제2항제3호` 중복 인용 (2건) | `LocalSTCL.cert_0`, `LocalSTCL.cert_1` | [`03-local-stcl-art171-repealed-art103-2-3.md`](docs/findings/03-local-stcl-art171-repealed-art103-2-3.md) |
 | 04 | 자유무역협정(FTA)관세법 제9조제2항제1호 | **`DRAFTING_TYPO` (자구 오기)**: `"같은 제38조의3제1항"` 중 `"법"` 누락 (`관세법 제38조의3제1항` 현행 유효) | *제외 (경미한 자구 오기)* | [`04-fta-customs-art9-missing-word.md`](docs/findings/04-fta-customs-art9-missing-word.md) |
@@ -108,7 +107,7 @@ Python ↔ Lean 4 Differential Testing (`python/formalizelaw_kr/diff_test/`)
 │       ├── Linter/
 │       │   ├── Kernel.lean                 # Lean 4 법령 린트 커널 & 건전성 정리
 │       │   ├── SampleCert.lean             # 샘플 XML 5종 결함 기계검증 인증서
-│       │   └── RealStatuteAuditCert.lean   # 현행 세법 감사 트리아지 7종 정리 인증서
+│       │   └── RealStatuteAuditCert.lean   # 현행 세법 감사 트리아지 6개 정리 인증서
 │       └── Tax/
 │           ├── IncomeTax/
 │           │   ├── Rates.lean              # 소득세법 제55조 기본세율(누진식 = 속산표 동치)
