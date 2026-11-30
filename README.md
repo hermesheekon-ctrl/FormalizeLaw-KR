@@ -7,7 +7,7 @@
 
 대한민국 법령의 조문 구조·조세 산식·규범 위계·입법 결함을 **Lean 4**로 형식 검증(Formal Verification)하고, 법령 정적 린트(Static Linting) 및 Python ↔ Lean 4 차분 테스트(Differential Testing)를 수행하는 오픈소스 프로젝트입니다.
 
-> **English Abstract:** *FormalizeLaw-KR* is an open-source formal verification and static auditing framework for Korean legislation built in pure **Lean 4.36** (zero `sorry`, zero `axiom`, no Mathlib dependency) paired with a Python static linter, direct `law.go.kr` statute fetcher, Lean certificate generator, and differential testing harness. Starting with Korean tax law (`소득세법`, `조세특례제한법`, `농어촌특별세법`), it proves statutory tax invariants (monotonicity, progressive/quick-table equivalence, non-reversal under Art. 62, FIFO carryforward conservation) and audits 35 live official tax statutes directly from `www.law.go.kr` (3,348 articles) plus 1,050 cross-validation cases against external open-source Korean tax calculators.
+> **English Abstract:** *FormalizeLaw-KR* is an open-source formal verification and static auditing framework for Korean legislation built in pure **Lean 4.36** (zero `sorry`, zero `axiom`, no Mathlib dependency) paired with a Python static linter, direct `law.go.kr` statute fetcher, Lean certificate generator, and 2,000-case differential testing harness. Covering Korean tax law (**35 tax laws × 3 tiers = 89 statutes + 14 external ministry statutes = 103 statutes, 12,740 articles**) and financial/capital markets law (**14 financial statutes, 2,909 articles**), it proves statutory invariants across 10+ legal domains and mechanically certifies confirmed enacted legislative defects directly from official `www.law.go.kr` texts.
 
 ---
 
@@ -24,13 +24,18 @@
 
 *(참고: `소득세법 제48조제1항제2호` 수식 이미지 대체텍스트(`alt`)의 괄호 중복 1건은 웹 접근성 메타데이터 표기 사항으로 입법 오류가 아니므로 제외했습니다.)*
 
-### 2. 9대 세법 3단 계층(법률·시행령·시행규칙) 27개 법령·5,052개 조문 입체 감사 ([`docs/cross_statute_audit.md`](docs/cross_statute_audit.md))
-`소득세법`, `법인세법`, `부가가치세법`, `조세특례제한법`, `국세기본법`, `상속세 및 증여세법`, `지방세법`, `지방세기본법`, `지방세특례제한법` 등 9대 핵심 세법의 **법률·대통령령(시행령)·부령(시행규칙) 27개 법령(총 5,052개 조문: 현행 4,397 · 삭제 655)**에 대해 상위법·타법·내부 상호참조 무결성을 전수 점검하고, 10대 핵심 입법 결함군을 **15개 Lean 4 커널 인증서**([`CrossStatuteCert.lean`](lean/FormalizeLawKR/Linter/CrossStatuteCert.lean))로 기계 증명했습니다.
+### 2. 전(全) 조세·관세 3단 위계(89개 법령) + 타 부처 14대 법률 = 103개 법령·12,740개 조문 입체 감사 ([`docs/cross_statute_audit.md`](docs/cross_statute_audit.md), [`docs/full_3tier_and_external_audit.md`](docs/full_3tier_and_external_audit.md))
+대한민국 조세·관세 **35개 법률 전체와 현행 시행령(29개)·시행규칙(25개) 등 89개 조세·관세 법령(8,357개 조문)**에 더해, 조세 법령에서 1,533회 인용되는 **타 부처 비(非)조세 14대 핵심 법률(4,383개 조문)**까지 총 **103개 법령 · 12,740개 조문**의 상위법·타법·내부 상호참조 무결성을 전수 점검하고 **28개 Lean 4 커널 인증서**([`CrossStatuteCert.lean`](lean/FormalizeLawKR/Linter/CrossStatuteCert.lean) 15개 + [`FullTax3TierCert.lean`](lean/FormalizeLawKR/Linter/FullTax3TierCert.lean) 13개)로 기계 증명했습니다.
 
-- **조문·호 번호 오기 (최우선 정비)**: `지특법 시행규칙 제8조의2제5항 → 법 제80조의3제3항` (모법에 미존재), `조특법 시행령 제104조의7 → 이 법 제144조` (`"법 제144조"` 오기), `소득세법 시행규칙 제45조 → 법 제35조제1항제2호` (`제35조제3항제2호` 오기), `법인세법 시행규칙 제82조제7항 → 제50조의3제10·11항` (`제9항`까지만 존재).
-- **모법·타법 개정 미반영·시행일 미동기화**: `조특법 시행령 제27조의4 → 법 제6조제3항제20호` (`제16호` 이동 미반영), `지특법 제97조 → 소득세법 제57조제1항제1·2호` (폐지된 호 구분 잔존), `조특법 시행령 제104조의2 → 법 제104조의5` (모법 `2027-01-01` 유예와 시행령 조기 시행 간 미동기화) 등.
+- **조문·호 이동 및 접두어 오기 (최우선)**: `종부세법 시행규칙 제4조의9 → 제4조의7제3항제3호`(조문이동 미반영), `관세법 시행규칙 제27조의2 → 제78조`(`"영"` 누락), `지특법 시행규칙 제8조의2 → 법 제80조의3제3항`, `조특법 시행령 제104조의7 → 이 법 제144조`, `소득세법 시행규칙 제45조 → 법 제35조제1항제2호`, `법인세법 시행규칙 제82조 → 제50조의3제10·11항`.
+- **타 부처 법률·구(舊)법 불능참조 및 시행일 미동기화**: `소득세법 시행규칙 제79조 → 주택법 제80조의2`(2016 전부개정 폐지), `자산재평가법 제26조 → 상법 제452조`(2011 삭제), `조특법 시행령 제106조의4 → 조세범처벌법 제11조의2·제12조의3`(2010 전부개정 전 구 조문), `부가세법 시행령 제105조 → 관세법 제41조`(삭제), `조특법 시행령 제104조의2 → 법 제104조의5`(2027-01-01 유예 미동기화) 등.
 
-### 3. 외부 오픈소스 한국 세금 계산기 1,050건 차분 감사 ([`docs/external_calculator_audit.md`](docs/external_calculator_audit.md))
+### 3. 자본시장법 및 연관 금융법 14개 법령·2,909개 조문 감사 ([`docs/capital_markets_audit.md`](docs/capital_markets_audit.md))
+`자본시장과 금융투자업에 관한 법률` 3단 계층(법률·시행령·시행규칙, 1,214개 조문)과 연관 금융법(`외부감사법` 3단, `금융회사지배구조법` 2단, `금융소비자보호법` 2단, `전자증권법` 2단, `상법` 2단 — 총 **14개 법령 · 2,909개 조문**)을 전수 감사해 **16개 조항 · 20건의 확정 결함**을 [`CapitalMarketsCert.lean`](lean/FormalizeLawKR/Linter/CapitalMarketsCert.lean)(19개 정리)으로 커널 증명했습니다.
+
+- `자본시장법 제335조의5제5항 → 제335조의2제2항`(`제335조의3제2항` 오기), `제165조의12·제340조 → 상법 삭제조문 4건`, `시행령 제280조 → 법 제258조제1항제8호`(항 오기), `시행령 제3조의2 → 법 제4조제1항제2호`(2026.2.3. 삭제), `전자증권법 시행령 제40조 → 제5조제10항`(`제4조제10항` 오기), **`외감법 시행규칙 제2조` `④`항 번호 중복(`DUPLICATE_DESIGNATION`)** 등.
+
+### 4. 외부 오픈소스 한국 세금 계산기 1,050건 차분 감사 ([`docs/external_calculator_audit.md`](docs/external_calculator_audit.md))
 `UpstageAI/korean-tax-calc-mcp` (5개 스위트×150건 = 750건) 및 `pchuri/korean-capital-gains-tax-mcp` (2개 스위트×150건 = 300건)를 컴파일된 Lean 4 평가기(`formalizelaw-kr-eval --batch`)와 총 **1,050건** 교차 검증했습니다.
 
 - **`pchuri/korean-capital-gains-tax-mcp`**: 장특공제 표 1(10~40%)·표 2(거주기간 무시, 상한 52%) 오기, 다주택 중과 시 누진공제 누락 정액 과세 등 실질 결함(2025년 기준 86건, 2026년 기준 87건) 및 구법 단기세율(50%/40%, 5건) 탐지.
@@ -46,6 +51,9 @@
 ### 종합 감사 보고서
 - **현행 세법 35개 법률 법령정비 검토 총괄 보고서**: [`docs/real_statute_audit.md`](docs/real_statute_audit.md)
 - **9대 세법 3단 계층(27개 법령·5,052개 조문) 입체 참조 무결성 검토 보고서**: [`docs/cross_statute_audit.md`](docs/cross_statute_audit.md)
+- **전(全) 조세·관세 3단 위계(89개) + 타 부처 14대 법률 = 103개 법령·12,740개 조문 감사 보고서**: [`docs/full_3tier_and_external_audit.md`](docs/full_3tier_and_external_audit.md)
+- **자본시장법 및 연관 금융법 14개 법령·2,909개 조문 감사 보고서**: [`docs/capital_markets_audit.md`](docs/capital_markets_audit.md)
+- **성문법과 법문 밖 실무 규범(예규·통칙·심판례·판례) 괴리 분석 보고서**: [`docs/normative_gap_and_precedents.md`](docs/normative_gap_and_precedents.md)
 - **외부 한국 세금 계산기 1,050건 차분 감사 보고서**: [`docs/external_calculator_audit.md`](docs/external_calculator_audit.md)
 
 ### 법령정비·자구·일몰 검토 보고서 (01–05)
@@ -57,7 +65,7 @@
 | 04 | 지방세기본법 제96조제8항 · 지특법 제168조제4항 | **경미한 표기 오기**: `103조의19, 103조의34, 103조의41`(3곳) 및 `114조`(1곳) 앞 `"제"` 누락 | *제외 (경미한 자구 오기)* | [`04-local-tax-basic-art96-missing-prefix.md`](docs/findings/04-local-tax-basic-art96-missing-prefix.md) |
 | 05 | 조특법 제7조의4·제132조·제91조의24 / 지특법 제168조 | **일몰기한 경과 참조 구분**: 합리적 존치(10년 이월공제·청년도약계좌) vs 장기 정비 검토 대상 3건 선별 인증 | `STCL.cert_1`, `LocalSTCL.cert_2`, `LocalSTCL.cert_3` | [`05-expired-sunset-references.md`](docs/findings/05-expired-sunset-references.md) |
 
-### 조세 산식 역전·경계 절벽 분석 보고서 (06–10)
+### 조세·자본시장 산식 역전·경계 절벽 분석 보고서 (06–16)
 | 번호 | 대상 법령·조문 | 분석 요약 | Lean 4 증명 | 상세 보고서 |
 | :---: | --- | --- | --- | --- |
 | 06 | 소득세법 제62조 | 금융소득 2,000만 원 초과 시 단순 일반과세의 세금 역전 반례(2,100만 원) 및 제62조 비교과세 역전방지 증명 | `naive_general_can_reverse`, `art62_no_reversal` | [`06-income-tax-art62-reversal.md`](docs/findings/06-income-tax-art62-reversal.md) |
@@ -65,6 +73,12 @@
 | 08 | 소득세법 제50조·제59조의4 | 부양가족 소득 100만/500만 원 연쇄 실격 절벽(의료비 예외) 및 가구합산 혼인 페널티 | `dependent_cascade_disqualification`, `household_cap_marriage_penalty_witness` | [`08-settlement-dependent-and-marriage-cliffs.md`](docs/findings/08-settlement-dependent-and-marriage-cliffs.md) |
 | 09 | 소득세법 시행령 제154조제3항·제155조 | 겸용주택 12억 원 경계 상가분 과세전환 절벽 및 일시적·혼인합가(10년) 2주택 특례 | `mixedUse_deemed_all_residential_below_12Eok`, `mixedUse_12eok_cliff_witness` | [`09-mixed-use-home-12eok-cliff.md`](docs/findings/09-mixed-use-home-12eok-cliff.md) |
 | 10 | 상속세 및 증여세법 제13조·제21조·제26조·제28조 | 5단계 누진·속산표 동치, 일괄공제(5억) 최적 경계, 10년 사전증여 합산·공제한도 | `ihTax_eq_quickTable`, `lump_sum_optimal_when_other_le_300M`, `prior_gift_bracket_push_witness` | [`10-inheritance-gift-aggregation.md`](docs/findings/10-inheritance-gift-aggregation.md) |
+| 11 | 부가가치세법 제40조·제69조·시행령 제81조 | 공통매입세액 면세비율 5%(500만 원) 1원 절벽 및 간이과세 4,800만 원 납부면제 1원 절벽 | `exempt_ratio_5pct_cliff_witness`, `simplified_48M_cliff_witness` | [`11-vat-simplified-and-mixed-supply-cliffs.md`](docs/findings/11-vat-simplified-and-mixed-supply-cliffs.md) |
+| 12 | 법인세법 제13조·제25조·제55조 | 2026 현행 4단계 누진(10~25%)·속산표 동치, 중소(100%) vs 일반(80%) 이월결손금 격차, 기업업무추진비 한도 | `citTax_eq_quickTable`, `sme_vs_non_sme_loss_cliff_witness`, `businessPromoLimit_monotone_revenue` | [`12-cit-loss-carryforward-and-rates.md`](docs/findings/12-cit-loss-carryforward-and-rates.md) |
+| 13 | 종합부동산세법 제8조·제9조·제10조 | 12억/9억 기본공제, 7단계 누진세율, 고령자·장기보유 80% 합산 한도, 150% 세부담 상한 | `cret_combinedCredit_le_80pct`, `cret_burdenCap_preserves_150pct` | [`13-comprehensive-real-estate-tax.md`](docs/findings/13-comprehensive-real-estate-tax.md) |
+| 14 | 국세기본법 제47조의2~제48조 · 국조법 제22조 | 무신고·과소신고 가산세 및 수정/기한후신고 감면 단조감소, 과소자본 2:1/6:1 손금불산입 | `amended_reduction_antitone`, `thinCap_le_totalInterest`, `thinCap_2x_vs_6x_witness` | [`14-basic-tax-penalties-and-thincap.md`](docs/findings/14-basic-tax-penalties-and-thincap.md) |
+| 15 | 자본시장법 제133조·제147조·제172조·제429조의2 | 5% 대량보유 보고, 6개월·10인·5% 의무공개매수, 6개월 단기매매차익 반환, 과징금 2배/40억 상한 | `initial5Pct_cliff_witness`, `tenderOffer_counterparty_cliff_witness`, `shortSwing_zero_beyond_6months` | [`15-capital-markets-disclosure-and-tender-offer.md`](docs/findings/15-capital-markets-disclosure-and-tender-offer.md) |
+| 16 | 자본시장법 시행령 제11조·제120조 · 상법 제542조의8·11 | 공모 50인 문턱, 2026 소액공모 30억 원 미만 한도, 대규모 상장법인(자산 2조) 지배구조 3대 의무 | `publicOffering_50_cliff_witness`, `smallOffering_cliff_witness`, `auditCommittee_2T_cliff_witness` | [`16-capital-markets-subordinate-and-issuance.md`](docs/findings/16-capital-markets-subordinate-and-issuance.md) |
 
 ---
 
@@ -210,10 +224,10 @@ PYTHONPATH=python python3 -m formalizelaw_kr.linter.corpus_audit \
   --json
 ```
 
-### 4. Python ↔ Lean 4 차분 테스트 CLI
+### 4. Python ↔ Lean 4 차분 테스트 CLI (14개 전 도메인 · 2,000건)
 ```bash
-PYTHONPATH=python python3 -m formalizelaw_kr.diff_test.harness --cases 1000
-# 출력: Differential test complete: total=1000, matched=1000, mismatches=0
+PYTHONPATH=python python3 -m formalizelaw_kr.diff_test.harness --cases 2000
+# 출력: Differential test complete: total=2000, matched=2000, mismatches=0
 ```
 
 ### 5. 전체 테스트 스위트 실행 (`pytest`)
